@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "RestaurantePOS",
+    "slug": "restaurante-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/food-restaurant.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.neodev1.restauranteapp"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/food-restaurant.png",
+        "backgroundColor": "#E6F4FE"
+      },
+      "package": "com.neodev1.restauranteapp",
+      "versionCode": 2,
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/food-restaurant.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font"
+    ],
+    "scheme": "restauranteapp",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "cee42919-5f0b-4542-b77e-5fcb757c2e51"
+      }
+    }
+  }
+}
