@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { View, Text, FlatList, RefreshControl } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Mesa, Zona } from '../../types';
 import { MesaCard } from './MesaCard';
 import { useResponsive } from '../../hooks/useResponsive';
@@ -33,6 +34,11 @@ export function MapaMesas({
   mesaSelected,
 }: MapaMesasProps) {
   const { fontSize } = useResponsive();
+  const insets = useSafeAreaInsets();
+
+  // Piso mínimo: si el ROM reporta 0 pero la barra de navegación
+  // sigue visible, igual queda aire suficiente bajo la última fila.
+  const espacioInferior = Math.max(insets.bottom, 16) + 16;
 
   // Agrupar mesas activas por zona
   const mesasPorZona = zonas
@@ -65,7 +71,11 @@ export function MapaMesas({
           tintColor="#1B4F72"
         />
       }
-      contentContainerStyle={{ padding: 16 }}
+      contentContainerStyle={{
+        paddingHorizontal: 16,
+        paddingTop: 16,
+        paddingBottom: espacioInferior,
+      }}
       renderItem={({ item: { zona, mesas: mesasZona } }) => (
         <View className="mb-6">
 
@@ -110,7 +120,7 @@ export function MapaMesas({
           </View>
 
           {/* ── Grid de mesas ──────────────────── */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8,paddingHorizontal: 0}}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 0 }}>
             {mesasZona.map(mesa => (
               <MesaCard
                 key={mesa.mesaID}

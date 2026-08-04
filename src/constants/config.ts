@@ -3,8 +3,8 @@
 const DEV_API_URL    = 'https://restaurant.alyneos.com'; // ← cambia por tu IP local
 const DEV_SOCKET_URL = 'https://restaurant.alyneos.com';
 
-//const DEV_API_URL    = 'http://192.168.1.11:3001'; // ← cambia por tu IP local
-//const DEV_SOCKET_URL = 'http://192.168.1.11:3001';
+//const DEV_API_URL    = 'http://192.168.1.2:3001'; // ← cambia por tu IP local
+//const DEV_SOCKET_URL = 'http://192.168.1.2:3001';
 
 export const CONFIG = {
   API_URL:    __DEV__ ? DEV_API_URL    : 'https://restaurant.alyneos.com',

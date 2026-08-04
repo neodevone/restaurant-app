@@ -1,40 +1,42 @@
 // app/(mesero)/pedido/[id].tsx
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View, Text, ScrollView,
   TouchableOpacity, Alert, RefreshControl,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pedidosApi } from '../../../src/api/pedidos.api';
 import { comandasApi } from '../../../src/api/comandas.api';
 import { getErrorMessage } from '../../../src/api/client';
 import { useResponsive } from '../../../src/hooks/useResponsive';
+import { useAuthStore } from '../../../src/store/auth.store';
 import { useMesasStore } from '../../../src/store/mesas.store';
 import { usePedidoStore } from '../../../src/store/pedido.store';
-import { Card } from '../../../src/components/ui/Card';
 import { Badge } from '../../../src/components/ui/Badge';
 import { Button } from '../../../src/components/ui/Button';
-import { SemaforoBadge } from '../../../src/components/ui/Badge';
 import { LoadingScreen, LoadingOverlay } from '../../../src/components/ui/LoadingScreen';
 import { Pedido, DetallePedido, Comanda } from '../../../src/types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-// ── Helpers ───────────────────────────────────────────
-
-const ESTADO_ITEM_CONFIG: Record<string, {
-  label:   string;
-  variant: 'success' | 'warning' | 'primary' | 'danger' | 'neutral';
-  icono:   string;
-}> = {
-  Pendiente:        { label: 'Pendiente',  variant: 'neutral', icono: '⏳' },
-  'En Preparacion': { label: 'Preparando', variant: 'warning', icono: '👨‍🍳' },
-  Listo:            { label: 'Listo',      variant: 'success', icono: '✅' },
-  Entregado:        { label: 'Entregado',  variant: 'primary', icono: '🍽️' },
-  Cancelado:        { label: 'Cancelado',  variant: 'danger',  icono: '❌' },
-};
+// ══════════════════════════════════════════════════════
+//  PALETA
+//
+//  El rojo se reserva para el total y las acciones. Todo lo
+//  demás va en grises: antes había rojo en el número de ronda,
+//  rojo en la cantidad, rojo en el total y ámbar en dos sitios
+//  más, y la pantalla competía consigo misma.
+// ══════════════════════════════════════════════════════
+const ROJO      = '#C0392B';
+const TEXTO     = '#1C2833';
+const GRIS      = '#6B7280';
+const GRIS_SUAVE = '#9CA3AF';
+const LINEA     = '#EEF0F3';
+const AMBAR     = '#B45309';
+const VERDE     = '#15803D';
 
 const ESTADO_PEDIDO_CONFIG: Record<string, {
   label:   string;
@@ -43,14 +45,20 @@ const ESTADO_PEDIDO_CONFIG: Record<string, {
   Abierto:     { label: 'Abierto',   variant: 'primary' },
   'Por Pagar': { label: 'Por Pagar', variant: 'warning' },
   Pagado:      { label: 'Pagado',    variant: 'success' },
+  Fiado:       { label: 'Fiado',     variant: 'warning' },
   Cancelado:   { label: 'Cancelado', variant: 'danger'  },
 };
 
 export default function VerPedidoScreen() {
   const { id }   = useLocalSearchParams<{ id: string }>();
   const router   = useRouter();
-  const { isTablet, isLandscape, fontSize } = useResponsive();
+  const insets   = useSafeAreaInsets();
+  const {
+    isTablet, isLandscape,
+    fontSize, spacing, iconSize, s,
+  } = useResponsive();
 
+  const { usuario } = useAuthStore();
   const { cargarMesas, cambiarEstadoLocal } = useMesasStore();
   const { seleccionarMesa, limpiarCarrito } = usePedidoStore();
 
@@ -60,10 +68,6 @@ export default function VerPedidoScreen() {
   const [loading,       setLoading]       = useState(true);
   const [refreshing,    setRefreshing]    = useState(false);
   const [loadingAccion, setLoadingAccion] = useState(false);
-
-  // ELIMINADO: handleSolicitarCuenta
-  // El mesero ya no solicita cuenta. El cajero busca la mesa directamente
-  // y ejecuta iniciarCobro, que pone la mesa en Sucia.
 
   // ── Cargar datos ──────────────────────────────────
 
@@ -86,7 +90,16 @@ export default function VerPedidoScreen() {
     }
   }, [id]);
 
-  useEffect(() => { cargarDatos(); }, [cargarDatos]);
+  // Recargar cada vez que la pantalla toma el foco, no solo al montarse.
+  // Al volver del carrito de una ronda nueva la pantalla ya estaba
+  // montada, así que con useEffect los ítems nuevos no aparecían hasta
+  // refrescar a mano. También sirve si el cajero canceló un artículo
+  // mientras el mesero estaba en otra pantalla.
+  useFocusEffect(
+    useCallback(() => {
+      cargarDatos();
+    }, [cargarDatos])
+  );
 
   function handleRefresh() {
     setRefreshing(true);
@@ -113,14 +126,79 @@ export default function VerPedidoScreen() {
     router.push('/(mesero)/pedido/nuevo' as any);
   }
 
+  // ══════════════════════════════════════════════════
+  //  ENTREGA EN LA MESA
+  //
+  //  Es el paso que habilita el cobro. Mientras el mesero no
+  //  confirme que llevó la comida, el cajero ve el pedido pero
+  //  el botón de pagar está bloqueado — y el backend rechaza el
+  //  cobro aunque alguien intente saltarse la pantalla.
+  // ══════════════════════════════════════════════════
+
+  async function handleMarcarEntregado(pendientes: number) {
+    if (!pedido) return;
+
+    const mensaje = pendientes > 1
+      ? `Se marcarán ${pendientes} rondas como entregadas en la mesa.`
+      : '¿Ya entregaste el pedido en la mesa?';
+
+    Alert.alert(
+      'Confirmar entrega',
+      `${mensaje}\n\nDespués de esto la caja podrá cobrar.`,
+      [
+        { text: 'Todavía no', style: 'cancel' },
+        {
+          text: 'Sí, ya entregué',
+          onPress: async () => {
+            setLoadingAccion(true);
+            try {
+              await comandasApi.marcarPedidoEntregado(pedido.pedidoID);
+              await cargarDatos();
+              cargarMesas();
+            } catch (err) {
+              Alert.alert('Error', getErrorMessage(err));
+            } finally {
+              setLoadingAccion(false);
+            }
+          },
+        },
+      ]
+    );
+  }
+
+  // Entrega de una sola ronda: cuando lleva la bebida primero
+  // y la comida después.
+  async function handleEntregarRonda(comandaID: string, numeroRonda: number) {
+    Alert.alert(
+      `Entregar ronda ${numeroRonda}`,
+      '¿Ya llevaste estos artículos a la mesa?',
+      [
+        { text: 'Todavía no', style: 'cancel' },
+        {
+          text: 'Sí, entregada',
+          onPress: async () => {
+            setLoadingAccion(true);
+            try {
+              await comandasApi.marcarDespachada(comandaID);
+              await cargarDatos();
+              cargarMesas();
+            } catch (err) {
+              Alert.alert('Error', getErrorMessage(err));
+            } finally {
+              setLoadingAccion(false);
+            }
+          },
+        },
+      ]
+    );
+  }
+
   // ── Cancelar pedido ───────────────────────────────
-  // El backend pone la mesa en Sucia automáticamente.
-  // El mesero no toca el estado de la mesa.
 
   async function handleCancelar() {
     if (!pedido) return;
     Alert.alert(
-      '⚠️ Cancelar pedido',
+      'Cancelar pedido',
       '¿Estás seguro? Esta acción no se puede deshacer.',
       [
         { text: 'No', style: 'cancel' },
@@ -131,9 +209,6 @@ export default function VerPedidoScreen() {
             setLoadingAccion(true);
             try {
               await pedidosApi.cancelar(pedido.pedidoID);
-              // Backend pone la mesa en Sucia automáticamente.
-              // Actualización optimista local para que el mapa
-              // refleje el cambio sin esperar el WebSocket.
               if (pedido.mesaID) {
                 cambiarEstadoLocal(pedido.mesaID, 'Sucia');
               }
@@ -155,255 +230,442 @@ export default function VerPedidoScreen() {
   if (loading) return <LoadingScreen mensaje="Cargando pedido..." />;
   if (!pedido) return <LoadingScreen mensaje="Pedido no encontrado" />;
 
-  const estadoPedidoConf = ESTADO_PEDIDO_CONFIG[pedido.estadoPedido];
+  const estadoConf =
+    ESTADO_PEDIDO_CONFIG[pedido.estadoPedido] ?? ESTADO_PEDIDO_CONFIG['Abierto'];
 
-  // El mesero solo puede agregar ítems o cancelar mientras el pedido está Abierto.
-  // "Solicitar cuenta" se eliminó — el cajero busca la mesa directamente.
-  const puedeAgregarRonda = pedido.estadoPedido === 'Abierto';
-  const puedeCancelar     = pedido.estadoPedido === 'Abierto';
+  // Solo el mesero que abrió el pedido puede agregar rondas o
+  // cancelarlo. Otro mesero solo consulta.
+  const esDueno = !!usuario && usuario.usuarioID === pedido.meseroID;
+
+  const puedeAgregarRonda = pedido.estadoPedido === 'Abierto' && esDueno;
+  const puedeCancelar     = pedido.estadoPedido === 'Abierto' && esDueno;
+  const soloLectura       = pedido.estadoPedido === 'Abierto' && !esDueno;
 
   const showSideBySide = isTablet && isLandscape;
 
+  // ── Estado de entrega ──────────────────────────────
+  const rondasPendientes = comandas.filter(c => c.estado !== 'Despachada').length;
+  const todoEntregado = comandas.length > 0 && rondasPendientes === 0;
+
+  // Cualquier mesero puede confirmar la entrega, no solo el dueño:
+  // en la práctica quien está libre es quien lleva la bandeja.
+  const puedeEntregar = pedido.estadoPedido === 'Abierto' && rondasPendientes > 0;
+
+  // ── Agrupar ítems por ronda ────────────────────────
+  // DetallePedido no trae comandaID, así que la única forma de
+  // saber a qué ronda pertenece un ítem es acotar su horaPedido
+  // entre la horaEnviada de ESTA comanda y la de la SIGUIENTE.
+  const comandasOrdenadas = [...comandas].sort(
+    (a, b) => new Date(a.horaEnviada).getTime() - new Date(b.horaEnviada).getTime()
+  );
+
+  // El índice corre a lo largo de TODO el pedido, no se reinicia por
+  // ronda: así el mesero puede contar cuántos artículos lleva la mesa.
+  let indice = 0;
+  const gruposRonda = comandasOrdenadas.map((comanda, idx) => {
+    const inicio = new Date(comanda.horaEnviada).getTime();
+    const fin = idx + 1 < comandasOrdenadas.length
+      ? new Date(comandasOrdenadas[idx + 1].horaEnviada).getTime()
+      : Infinity;
+
+    const itemsRonda = detalle
+      .filter(item => {
+        const t = new Date(item.horaPedido).getTime();
+        return t >= inicio && t < fin;
+      })
+      .map(item => ({
+        item,
+        // Los cancelados no consumen número: el conteo debe reflejar
+        // lo que la mesa realmente tiene.
+        numero: item.estadoItem === 'Cancelado' ? null : ++indice,
+      }));
+
+    return { comanda, itemsRonda };
+  });
+
+  const totalArticulos = indice;
+  const hayVariasRondas = gruposRonda.length > 1;
+
+  const espacioInferior = Math.max(insets.bottom, s(16)) + spacing.md;
+
   return (
-    <View className="flex-1 bg-neutral">
+    <View style={{ flex: 1, backgroundColor: '#F7F8FA' }}>
       <LoadingOverlay visible={loadingAccion} />
 
-      {/* ── Header ───────────────────────────── */}
-      <View className="bg-white border-b border-gray-100 px-4 py-3">
-        <View className="flex-row items-center gap-3">
+      {/* ══ Encabezado ══════════════════════════ */}
+      <View
+        style={{
+          backgroundColor: '#fff',
+          borderBottomWidth: 1, borderBottomColor: LINEA,
+          paddingHorizontal: spacing.lg,
+          paddingVertical: spacing.md,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
           <TouchableOpacity
             onPress={() => router.back()}
-            className="bg-neutral p-2 rounded-xl"
+            hitSlop={12}
+            style={{ backgroundColor: '#F5F5F5', padding: spacing.sm, borderRadius: s(12) }}
           >
-            <Ionicons name="arrow-back" size={22} color="#1C2833" />
+            <Ionicons name="arrow-back" size={iconSize.md} color={TEXTO} />
           </TouchableOpacity>
 
-          <View className="flex-1">
-            <View className="flex-row items-center gap-2">
-              <Text className="text-dark font-bold" style={{ fontSize: fontSize.lg }}>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <Text
+                style={{ fontSize: fontSize.lg, fontWeight: 'bold', color: TEXTO }}
+                allowFontScaling={false}
+              >
                 Pedido #{pedido.numeroPedido}
               </Text>
-              <Badge
-                label={estadoPedidoConf.label}
-                variant={estadoPedidoConf.variant}
-                size="sm"
-              />
+              <Badge label={estadoConf.label} variant={estadoConf.variant} size="sm" />
             </View>
-            <Text className="text-gray-400" style={{ fontSize: fontSize.xs }}>
-              {pedido.mesaAlias ?? 'Para llevar'} •{' '}
-              {pedido.mesero} •{' '}
-              {format(new Date(pedido.fechaApertura), 'HH:mm', { locale: es })}
+            <Text style={{ fontSize: fontSize.xs, color: GRIS_SUAVE }} allowFontScaling={false}>
+              {pedido.mesaAlias ?? 'Para llevar'} • {pedido.mesero} •{' '}
+              {format(new Date(pedido.fechaApertura), "HH:mm · dd/MM", { locale: es })}
             </Text>
           </View>
 
           <TouchableOpacity
             onPress={handleRefresh}
-            className="bg-neutral p-2 rounded-xl"
+            hitSlop={12}
+            style={{ backgroundColor: '#F5F5F5', padding: spacing.sm, borderRadius: s(12) }}
           >
-            <Ionicons name="refresh" size={20} color="#1B4F72" />
+            <Ionicons name="refresh" size={iconSize.md} color={GRIS} />
           </TouchableOpacity>
         </View>
+
+        {soloLectura && (
+          <View style={{
+            flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
+            backgroundColor: '#FEF3C7', borderRadius: s(10),
+            paddingHorizontal: spacing.sm, paddingVertical: spacing.xs,
+            marginTop: spacing.sm,
+          }}>
+            <Ionicons name="eye-outline" size={iconSize.sm} color="#92400E" />
+            <Text style={{ fontSize: fontSize.xs, color: '#92400E', flex: 1 }} allowFontScaling={false}>
+              Este pedido es de {pedido.mesero}. Solo puedes consultarlo.
+            </Text>
+          </View>
+        )}
+
+        {/* Estado de entrega — lo primero que el mesero necesita saber */}
+        {pedido.estadoPedido === 'Abierto' && comandas.length > 0 && (
+          <View style={{
+            flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
+            marginTop: spacing.sm,
+          }}>
+            <Ionicons
+              name={todoEntregado ? 'checkmark-circle' : 'time-outline'}
+              size={iconSize.sm}
+              color={todoEntregado ? VERDE : AMBAR}
+            />
+            <Text
+              style={{
+                fontSize: fontSize.xs,
+                color: todoEntregado ? VERDE : AMBAR,
+                flex: 1,
+                fontWeight: '600',
+              }}
+              allowFontScaling={false}
+            >
+              {todoEntregado
+                ? 'Entregado en la mesa · la caja ya puede cobrar'
+                : rondasPendientes > 1
+                  ? `${rondasPendientes} rondas sin entregar`
+                  : 'Sin entregar · la caja no puede cobrar todavía'}
+            </Text>
+          </View>
+        )}
       </View>
 
-      {/* ── Contenido ────────────────────────── */}
-      <View className={`flex-1 ${showSideBySide ? 'flex-row' : 'flex-col'}`}>
+      {/* ══ Contenido ═══════════════════════════ */}
+      {(() => {
 
-        {/* ── Panel izquierdo — ítems por ronda ── */}
-        <ScrollView
-          className={showSideBySide ? 'flex-1' : 'flex-1'}
-          contentContainerStyle={{ padding: 16 }}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-              colors={['#1B4F72']}
-            />
-          }
-        >
-          {comandas.map((comanda) => (
-            <Card key={comanda.comandaID} className="mb-4">
+        // ── Lista de artículos ───────────────────
+        // Una sola tarjeta blanca con líneas finas entre ítems.
+        // Los separadores de ronda son texto gris, no cajas.
+        const listaItems = (
+          <View style={{
+            backgroundColor: '#fff',
+            borderRadius: s(14),
+            borderWidth: 1, borderColor: LINEA,
+            overflow: 'hidden',
+          }}>
+            {/* Cabecera de la lista */}
+            <View style={{
+              flexDirection: 'row', alignItems: 'center',
+              paddingHorizontal: spacing.md,
+              paddingTop: spacing.md, paddingBottom: spacing.sm,
+            }}>
+              <Text
+                style={{
+                  fontSize: fontSize.xs, color: GRIS_SUAVE,
+                  fontWeight: '700', letterSpacing: 0.5, flex: 1,
+                }}
+                allowFontScaling={false}
+              >
+                ARTÍCULOS
+              </Text>
+              <Text
+                style={{ fontSize: fontSize.xs, color: GRIS_SUAVE }}
+                allowFontScaling={false}
+              >
+                {totalArticulos} en la mesa
+              </Text>
+            </View>
 
-              {/* Header ronda */}
-              <View className="flex-row items-center justify-between mb-3">
-                <View className="flex-row items-center gap-2">
-                  <View className="w-7 h-7 bg-primary rounded-full
-                                   items-center justify-center">
-                    <Text
-                      className="text-white font-bold"
-                      style={{ fontSize: fontSize.xs }}
-                    >
-                      {comanda.numeroRonda}
-                    </Text>
-                  </View>
-                  <Text className="text-dark font-bold" style={{ fontSize: fontSize.base }}>
-                    Ronda {comanda.numeroRonda}
-                  </Text>
-                </View>
+            {gruposRonda.map(({ comanda, itemsRonda }, gi) => {
+              const entregada = comanda.estado === 'Despachada';
 
-                <View className="flex-row items-center gap-2">
-                  <SemaforoBadge
-                    semaforo={comanda.semaforo}
-                    minutos={comanda.minutosDesdeEnvio}
-                  />
-                  <Badge
-                    label={comanda.estado}
-                    variant={
-                      comanda.estado === 'Despachada'     ? 'success' :
-                      comanda.estado === 'Lista'          ? 'success' :
-                      comanda.estado === 'En Preparacion' ? 'warning' :
-                      comanda.estado === 'Pendiente'      ? 'neutral' :
-                      'danger'
-                    }
-                    size="sm"
-                  />
-                </View>
-              </View>
+              return (
+                <View key={comanda.comandaID}>
 
-              {/* Items de la ronda */}
-              {detalle
-                .filter(item =>
-                  new Date(item.horaPedido) >= new Date(comanda.horaEnviada)
-                )
-                .map(item => {
-                  const conf = ESTADO_ITEM_CONFIG[item.estadoItem]
-                    ?? ESTADO_ITEM_CONFIG['Pendiente'];
-                  return (
-                    <View
-                      key={item.detalleID}
-                      className="flex-row items-center py-2
-                                 border-b border-gray-50 gap-3"
-                    >
-                      <Text style={{ fontSize: isTablet ? 20 : 16 }}>
-                        {conf.icono}
+                  {/* Separador de ronda — solo si hay más de una.
+                      Con una sola ronda no aporta nada y estorba. */}
+                  {hayVariasRondas && (
+                    <View style={{
+                      flexDirection: 'row', alignItems: 'center',
+                      gap: spacing.xs,
+                      backgroundColor: '#FAFBFC',
+                      borderTopWidth: gi === 0 ? 1 : 1,
+                      borderBottomWidth: 1,
+                      borderColor: LINEA,
+                      paddingHorizontal: spacing.md,
+                      paddingVertical: spacing.xs,
+                    }}>
+                      <Text
+                        style={{
+                          fontSize: fontSize.xs, color: GRIS,
+                          fontWeight: '600', flex: 1,
+                        }}
+                        allowFontScaling={false}
+                      >
+                        Ronda {comanda.numeroRonda} ·{' '}
+                        {format(new Date(comanda.horaEnviada), 'HH:mm', { locale: es })}
                       </Text>
-                      <View className="flex-1">
-                        <View className="flex-row items-center gap-2">
-                          <View className="bg-primary/10 px-2 py-0.5 rounded-lg">
-                            <Text
-                              className="text-primary font-bold"
-                              style={{ fontSize: fontSize.xs }}
-                            >
-                              x{item.cantidad}
-                            </Text>
-                          </View>
+
+                      {entregada ? (
+                        <Text
+                          style={{ fontSize: fontSize.xs, color: VERDE, fontWeight: '600' }}
+                          allowFontScaling={false}
+                        >
+                          Entregada
+                        </Text>
+                      ) : pedido.estadoPedido === 'Abierto' ? (
+                        <TouchableOpacity
+                          onPress={() => handleEntregarRonda(
+                            comanda.comandaID, comanda.numeroRonda)}
+                          hitSlop={10}
+                        >
                           <Text
-                            className="text-dark font-semibold flex-1"
-                            style={{ fontSize: fontSize.sm }}
-                            numberOfLines={1}
+                            style={{ fontSize: fontSize.xs, color: AMBAR, fontWeight: '700' }}
+                            allowFontScaling={false}
+                          >
+                            Entregar
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  )}
+
+                  {/* Ítems */}
+                  {itemsRonda.map(({ item, numero }, ii) => {
+                    const cancelado = item.estadoItem === 'Cancelado';
+                    return (
+                      <View
+                        key={item.detalleID}
+                        style={{
+                          flexDirection: 'row', alignItems: 'center',
+                          paddingHorizontal: spacing.md,
+                          paddingVertical: spacing.sm,
+                          borderTopWidth: ii === 0 && !hayVariasRondas && gi === 0 ? 0 : 1,
+                          borderTopColor: LINEA,
+                          gap: spacing.sm,
+                        }}
+                      >
+                        {/* Número del artículo dentro del pedido */}
+                        <Text
+                          style={{
+                            width: s(22),
+                            fontSize: fontSize.xs,
+                            color: GRIS_SUAVE,
+                            fontWeight: '600',
+                          }}
+                          allowFontScaling={false}
+                        >
+                          {numero ?? '—'}
+                        </Text>
+
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={{
+                              color: cancelado ? GRIS_SUAVE : TEXTO,
+                              fontWeight: '600', fontSize: fontSize.sm,
+                              textDecorationLine: cancelado ? 'line-through' : 'none',
+                            }}
+                            numberOfLines={2}
+                            allowFontScaling={false}
                           >
                             {item.articulo}
                           </Text>
-                        </View>
-                        {item.notasEspeciales && (
+
                           <Text
-                            className="text-secondary mt-0.5"
-                            style={{ fontSize: fontSize.xs }}
+                            style={{
+                              color: GRIS_SUAVE, fontSize: fontSize.xs, marginTop: 1,
+                            }}
+                            allowFontScaling={false}
                           >
-                            📝 {item.notasEspeciales}
+                            {item.cantidad} × ${item.precioUnitario.toLocaleString()}
+                            {cancelado ? '  ·  cancelado por caja' : ''}
                           </Text>
-                        )}
+
+                          {item.notasEspeciales && (
+                            <Text
+                              style={{ color: AMBAR, marginTop: 2, fontSize: fontSize.xs }}
+                              allowFontScaling={false}
+                            >
+                              {item.notasEspeciales}
+                            </Text>
+                          )}
+                        </View>
+
+                        <Text
+                          style={{
+                            color: cancelado ? GRIS_SUAVE : TEXTO,
+                            fontWeight: '700', fontSize: fontSize.sm,
+                            textDecorationLine: cancelado ? 'line-through' : 'none',
+                          }}
+                          allowFontScaling={false}
+                        >
+                          ${item.subtotal.toLocaleString()}
+                        </Text>
                       </View>
-                      <Text className="text-gray-500" style={{ fontSize: fontSize.xs }}>
-                        ${item.subtotal.toLocaleString()}
-                      </Text>
-                      <Badge label={conf.label} variant={conf.variant} size="sm" />
-                    </View>
-                  );
-                })
-              }
-            </Card>
-          ))}
-        </ScrollView>
+                    );
+                  })}
+                </View>
+              );
+            })}
 
-        {/* ── Panel derecho — resumen + acciones ─ */}
-        <View className={`
-          bg-white border-t border-gray-100
-          ${showSideBySide ? 'w-72 border-l border-t-0' : ''}
-        `}>
-          <ScrollView contentContainerStyle={{ padding: 16 }}>
-
-            {/* Totales */}
-            <Card variant="flat" className="mb-4">
-              <Text className="text-dark font-bold mb-3" style={{ fontSize: fontSize.base }}>
-                Resumen
+            {/* Total dentro de la misma tarjeta: es el cierre natural
+                de la lista, no un bloque aparte. */}
+            <View style={{
+              flexDirection: 'row', alignItems: 'baseline',
+              justifyContent: 'space-between',
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.md,
+              borderTopWidth: 1, borderTopColor: '#E5E7EB',
+              backgroundColor: '#FAFBFC',
+            }}>
+              <Text
+                style={{ color: TEXTO, fontWeight: '700', fontSize: fontSize.base }}
+                allowFontScaling={false}
+              >
+                Total
               </Text>
-              <View className="gap-2">
-                {[
-                  { label: 'Subtotal',  value: pedido.subtotal         },
-                  { label: 'IVA 19%',   value: pedido.totalImpuestos   },
-                  { label: 'Descuento', value: -pedido.totalDescuento  },
-                ].map(({ label, value }) => (
-                  <View key={label} className="flex-row justify-between">
-                    <Text className="text-gray-400" style={{ fontSize: fontSize.sm }}>
-                      {label}
-                    </Text>
-                    <Text className="text-dark" style={{ fontSize: fontSize.sm }}>
-                      ${value.toLocaleString()}
-                    </Text>
-                  </View>
-                ))}
-                <View className="flex-row justify-between
-                                 pt-2 border-t border-gray-200 mt-1">
-                  <Text className="text-dark font-bold" style={{ fontSize: fontSize.lg }}>
-                    Total
-                  </Text>
-                  <Text className="text-primary font-bold" style={{ fontSize: fontSize.lg }}>
-                    ${pedido.totalCuenta.toLocaleString()}
-                  </Text>
-                </View>
-              </View>
-            </Card>
-
-            {/* Info del pedido */}
-            <Card variant="flat" className="mb-4">
-              {[
-                { icono: '👤', label: 'Mesero',   value: pedido.mesero              },
-                { icono: '👥', label: 'Personas',  value: `${pedido.numeroPersonas}` },
-                { icono: '🕐', label: 'Abierto',
-                  value: format(new Date(pedido.fechaApertura), 'HH:mm dd/MM', { locale: es })
-                },
-              ].map(({ icono, label, value }) => (
-                <View key={label} className="flex-row items-center gap-2 py-1.5">
-                  <Text style={{ fontSize: 16 }}>{icono}</Text>
-                  <Text className="text-gray-400" style={{ fontSize: fontSize.sm }}>
-                    {label}:
-                  </Text>
-                  <Text className="text-dark font-semibold" style={{ fontSize: fontSize.sm }}>
-                    {value}
-                  </Text>
-                </View>
-              ))}
-            </Card>
-
-            {/* Acciones — solo Abierto */}
-            <View className="gap-3">
-              {puedeAgregarRonda && (
-                <Button
-                  label="➕  Agregar más items"
-                  variant="secondary"
-                  size="lg"
-                  fullWidth
-                  onPress={handleAgregarRonda}
-                />
-              )}
-
-              {/* "Solicitar cuenta" eliminado.
-                  El cajero busca la mesa directamente y cobra.
-                  El mesero no necesita hacer nada para que la caja cobre. */}
-
-              {puedeCancelar && (
-                <Button
-                  label="Cancelar pedido"
-                  variant="danger"
-                  size="md"
-                  fullWidth
-                  onPress={handleCancelar}
-                />
-              )}
+              <Text
+                style={{ color: ROJO, fontWeight: 'bold', fontSize: fontSize.xl }}
+                allowFontScaling={false}
+              >
+                ${pedido.totalCuenta.toLocaleString()}
+              </Text>
             </View>
-          </ScrollView>
-        </View>
-      </View>
+          </View>
+        );
+
+        // ── Acciones ─────────────────────────────
+        const acciones = (puedeAgregarRonda || puedeCancelar || puedeEntregar) && (
+          <View style={{
+            paddingHorizontal: spacing.md,
+            paddingTop: spacing.md,
+            paddingBottom: espacioInferior,
+            borderTopWidth: 1, borderTopColor: LINEA,
+            backgroundColor: '#fff',
+            gap: spacing.sm,
+          }}>
+            {/* Va de primero: es la acción más frecuente al abrir
+                esta pantalla. */}
+            {puedeEntregar && (
+              <Button
+                label={
+                  rondasPendientes > 1
+                    ? `Ya entregué todo (${rondasPendientes} rondas)`
+                    : 'Ya entregué en la mesa'
+                }
+                variant="primary"
+                size="lg"
+                fullWidth
+                onPress={() => handleMarcarEntregado(rondasPendientes)}
+              />
+            )}
+
+            {puedeAgregarRonda && (
+              <Button
+                label="Agregar más items"
+                variant="secondary"
+                size="lg"
+                fullWidth
+                onPress={handleAgregarRonda}
+              />
+            )}
+
+            {puedeCancelar && (
+              <TouchableOpacity
+                onPress={handleCancelar}
+                style={{ alignItems: 'center', paddingVertical: spacing.sm }}
+                hitSlop={8}
+              >
+                <Text
+                  style={{ color: GRIS, fontSize: fontSize.sm, fontWeight: '600' }}
+                  allowFontScaling={false}
+                >
+                  Cancelar pedido
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        );
+
+        if (showSideBySide) {
+          return (
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{ padding: spacing.md }}
+                refreshControl={
+                  <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[ROJO]} />
+                }
+              >
+                {listaItems}
+              </ScrollView>
+
+              <View style={{
+                backgroundColor: '#fff',
+                borderLeftWidth: 1, borderColor: LINEA,
+                width: s(300),
+                justifyContent: 'flex-end',
+              }}>
+                {acciones}
+              </View>
+            </View>
+          );
+        }
+
+        return (
+          <View style={{ flex: 1 }}>
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={{ padding: spacing.md }}
+              refreshControl={
+                <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[ROJO]} />
+              }
+            >
+              {listaItems}
+            </ScrollView>
+            {acciones}
+          </View>
+        );
+      })()}
     </View>
   );
 }

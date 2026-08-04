@@ -1,24 +1,31 @@
 // src/hooks/useAuth.ts
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { Alert } from 'react-native';
 import { useRouter, useSegments } from 'expo-router';
-import { useAuthStore } from '../store/auth.store';
+import { useAuthStore, RolNoPermitidoError } from '../store/auth.store';
 import { authApi } from '../api/auth.api';
 
 // Rutas que no requieren autenticación
 const RUTAS_PUBLICAS = ['login'];
 
-// Mapa de rol → ruta raíz
+// Mapa de rol → ruta raíz.
+// Solo entran Mesero y Administrador (ver ROLES_PERMITIDOS en el store),
+// y el administrador aterriza en la vista de mesero porque esta app es
+// la herramienta de sala. Si tu sección (admin) está terminada y quieres
+// que caiga ahí, cambia esa línea por '/(admin)'.
 const RUTA_POR_ROL: Record<string, string> = {
-  Mesero:         '/(mesero)',
-  Cocina:         '/(cocina)',
-  Cajero:         '/(cajero)',
-  Administrador:  '/(admin)',
+  Mesero:        '/(mesero)',
+  Administrador: '/(admin)',
 };
 
 export function useAuth() {
   const router   = useRouter();
   const segments = useSegments();
+
+  // Evita que el aviso de rol se muestre dos veces si el efecto
+  // se vuelve a ejecutar antes de terminar la redirección
+  const avisoMostrado = useRef(false);
 
   const {
     token,
@@ -35,7 +42,7 @@ export function useAuth() {
     esAdmin,
   } = useAuthStore();
 
-  // Al montar — cargar token guardado y validarlo
+  // Al montar — cargar token guardado
   useEffect(() => {
     loadToken();
   }, []);
@@ -48,13 +55,20 @@ export function useAuth() {
       if (!token) return;
       try {
         const usuarioActual = await authApi.me();
-        // Token válido — reconstruir el estado de auth
+
+        // El await es indispensable: sin él, un rechazo de setAuth
+        // queda como promesa sin manejar y la sesión no se corta.
         if (usuarioActual) {
-          setAuth(token, usuarioActual as any);
+          await setAuth(token, usuarioActual as any);
         }
-      } catch {
-        // Token inválido o expirado
+      } catch (err) {
+        // Sesión vieja de un rol que ya no puede entrar
+        if (err instanceof RolNoPermitidoError && !avisoMostrado.current) {
+          avisoMostrado.current = true;
+          Alert.alert('Acceso no permitido', err.message);
+        }
         await logout();
+        router.replace('/login');
       }
     };
 
@@ -75,6 +89,7 @@ export function useAuth() {
     }
 
     if (isAuthenticated && usuario && enRutaPublica) {
+      avisoMostrado.current = false;
       const ruta = RUTA_POR_ROL[usuario.rol] ?? '/login';
       router.replace(ruta as any);
     }

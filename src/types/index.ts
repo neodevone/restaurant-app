@@ -27,6 +27,8 @@ export type EstadoMesa =
   | 'Ocupada'
   | 'Sucia'
   | 'Reservada';   // reservas futuras
+
+export type EstadoServicio = 'Libre' | 'Tomado' | 'Entregado';
   
 
 export interface Zona {
@@ -55,6 +57,14 @@ export interface Mesa {
   totalCuenta?:    number | null;
   estadoPedido?:   string | null;   // ← nuevo: 'Abierto' | 'Por Pagar'
   fechaApertura?:  string | null;   // ← nuevo: ISO string
+
+  // ── Estado de servicio (backend lo deriva de las comandas) ──
+  estadoServicio?:     EstadoServicio;
+  rondas?:             number;
+  rondasPendientes?:   number;
+  minutosSinEntregar?: number | null;
+  demorado?:           boolean;
+  puedeCobrar?:        boolean;
 }
 
 // ── Artículos ─────────────────────────────────────────
@@ -170,6 +180,11 @@ export interface Comanda {
   segundosDesdeEnvio: number;
   minutosDesdeEnvio: number;
   semaforo: Semaforo;
+  // nuevos campos para ESTADO DE SERVICIO
+  despachadaPor?:     string | null;
+  minutosEnEntregar?: number | null;
+  entregada?:         boolean;
+  demorada?:          boolean;
 }
 
 export interface ItemComanda {

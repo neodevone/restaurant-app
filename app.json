@@ -20,8 +20,8 @@
         "foregroundImage": "./assets/food-restaurant.png",
         "backgroundColor": "#E6F4FE"
       },
-      "package": "com.neodev1.restauranteapp",
-      "versionCode": 2,
+      "package": "com.neodevone.restauranteapp",
+      "versionCode": 1,
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -36,7 +36,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "cee42919-5f0b-4542-b77e-5fcb757c2e51"
+        "projectId": "f2a997d0-7483-4a5e-8ab3-3baaee4ec842"
       }
     }
   }

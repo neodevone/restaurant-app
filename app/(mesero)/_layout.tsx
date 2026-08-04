@@ -12,7 +12,7 @@ import { useMesasStore } from '../../src/store/mesas.store';
 
 export default function MeseroLayout() {
   const { usuario, logout } = useAuthStore();
-  const { isTablet, fontSize } = useResponsive();
+  const { fontSize, spacing, iconSize, s } = useResponsive();
   const router = useRouter();
   const { notificar } = useNotificacion();
   const { cambiarEstadoLocal } = useMesasStore();
@@ -63,59 +63,61 @@ export default function MeseroLayout() {
       {/* ── Header ──────────────────────────────── */}
       <View style={{
         backgroundColor: '#C0392B',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
       }}>
         {/* Logo y nombre app */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Text style={{ fontSize: 26 }}>🍽️</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <Text style={{ fontSize: iconSize.xl }}>🍽️</Text>
           <View>
             <Text style={{
               color: '#fff', fontWeight: 'bold',
-              fontSize: 16, fontStyle: 'italic'
-            }}>
+              fontSize: fontSize.base, fontStyle: 'italic',
+            }} allowFontScaling={false}>
               NeoFood
             </Text>
             <Text style={{
               color: 'rgba(255,255,255,0.7)',
-              fontSize: 11, letterSpacing: 1
-            }}>
+              fontSize: fontSize.xs, letterSpacing: 1,
+            }} allowFontScaling={false}>
               by Alyneo
             </Text>
           </View>
         </View>
 
         {/* Usuario y logout */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={{
-              color: '#fff', fontWeight: '600', fontSize: 13
-            }}>
+              color: '#fff', fontWeight: '600', fontSize: fontSize.sm,
+            }} allowFontScaling={false}>
               {usuario?.nombre}
             </Text>
             <Text style={{
-              color: 'rgba(255,255,255,0.7)', fontSize: 11
-            }}>
+              color: 'rgba(255,255,255,0.7)', fontSize: fontSize.xs,
+            }} allowFontScaling={false}>
               {usuario?.rol}
             </Text>
           </View>
           <TouchableOpacity
             onPress={handleLogout}
+            hitSlop={8}
             style={{
               backgroundColor: 'rgba(255,255,255,0.2)',
-              padding: 8, borderRadius: 10
+              padding: spacing.sm,
+              borderRadius: s(10),
             }}
           >
-            <Ionicons name="log-out-outline" size={20} color="white" />
+            <Ionicons name="log-out-outline" size={iconSize.md} color="white" />
           </TouchableOpacity>
         </View>
       </View>
-      
+
       {/* ── Contenido ───────────────────────────── */}
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={{ headerShown: false, animation: 'none' }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="pedido/nuevo" />
         <Stack.Screen name="pedido/[id]" />

@@ -6,6 +6,7 @@ import {
   TouchableOpacity, Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { articulosApi } from '../../../src/api/articulos.api';
 import { pedidosApi } from '../../../src/api/pedidos.api';
@@ -22,7 +23,16 @@ import { ModalCarrito } from '../../../src/components/pedido/ModalCarrito';
 
 export default function NuevoPedidoScreen() {
   const router = useRouter();
-  const { isTablet, isLandscape, columnasArticulos, fontSize } = useResponsive();
+  const {
+    isTablet, isLandscape, columnasArticulos,
+    fontSize, spacing, iconSize, touch, s,
+  } = useResponsive();
+
+  // ── ESTO es lo que faltaba ───────────────────────
+  // Sin los insets, el contenido anclado abajo queda debajo de
+  // la barra de navegación de Android. Era el bug de la
+  // presentación.
+  const insets = useSafeAreaInsets();
 
   const {
     mesaSeleccionada,
@@ -44,14 +54,9 @@ export default function NuevoPedidoScreen() {
   const [busqueda, setBusqueda] = useState('');
   const [loadingDatos, setLoadingDatos] = useState(true);
   const [loadingEnvio, setLoadingEnvio] = useState(false);
-
-  //Modal para el carrito
   const [modalCarritoVisible, setModalCarritoVisible] = useState(false);
 
-  // Determinar si es ronda adicional o pedido nuevo
   const esRonda = !!mesaSeleccionada?.pedidoID;
-  
-  // Color rojo para el botón flotante, definido aquí para mantener consistencia y facilitar cambios futuros
   const ROJO = '#C0392B';
 
   // ── Cargar carta ─────────────────────────────────
@@ -90,9 +95,7 @@ export default function NuevoPedidoScreen() {
     }
     if (texto.trim()) {
       const q = texto.toLowerCase().trim();
-      resultado = resultado.filter(a =>
-        a.nombre.toLowerCase().includes(q)
-      );
+      resultado = resultado.filter(a => a.nombre.toLowerCase().includes(q));
     }
     setArticulosFiltrados(resultado);
   }
@@ -113,11 +116,10 @@ export default function NuevoPedidoScreen() {
     setLoadingEnvio(true);
     try {
       if (esRonda && mesaSeleccionada?.pedidoID) {
-        // Agregar ronda al pedido existente
         await pedidosApi.agregarRonda(mesaSeleccionada.pedidoID, items);
         Alert.alert(
           '✅ Ronda enviada',
-          'Los nuevos ítems fueron enviados a cocina',
+          'Los nuevos ítems fueron enviados a caja',
           [{
             text: 'OK', onPress: () => {
               limpiarCarrito();
@@ -126,7 +128,6 @@ export default function NuevoPedidoScreen() {
           }]
         );
       } else {
-        // Crear pedido nuevo
         await pedidosApi.abrir({
           mesaID: mesaSeleccionada?.mesaID,
           tipoPedido: mesaSeleccionada ? 'Mesa' : 'Para Llevar',
@@ -135,14 +136,13 @@ export default function NuevoPedidoScreen() {
           items,
         });
 
-        // Actualizar estado de la mesa localmente
         if (mesaSeleccionada) {
           cambiarEstadoLocal(mesaSeleccionada.mesaID, 'Ocupada');
         }
 
         Alert.alert(
           '✅ Pedido enviado',
-          `Pedido enviado a cocina correctamente`,
+          `Pedido enviado a caja correctamente`,
           [{
             text: 'OK', onPress: () => {
               limpiarCarrito();
@@ -159,6 +159,17 @@ export default function NuevoPedidoScreen() {
     }
   }
 
+  // Memorizado: sin esto se recrea en cada render y rompe
+  // cualquier React.memo que pongas en ArticuloCard.
+  const renderArticulo = useCallback(
+    ({ item }: { item: Articulo }) => (
+      <View style={{ flex: 1 }}>
+        <ArticuloCard articulo={item} />
+      </View>
+    ),
+    []
+  );
+
   // ── Render ───────────────────────────────────────
 
   if (loadingDatos) {
@@ -166,45 +177,64 @@ export default function NuevoPedidoScreen() {
   }
 
   const showSideBySide = isTablet && isLandscape;
+  const hayCarrito = totalItems() > 0;
+
+  // Alto de la barra flotante, para que la última fila de la
+  // grilla no quede tapada por ella.
+  const altoBarraCarrito = touch.grande + spacing.md * 2;
 
   return (
     <View className="flex-1 bg-neutral">
       <LoadingOverlay visible={loadingEnvio} />
 
       {/* ── Header ───────────────────────────── */}
-      <View className="bg-white border-b border-gray-100
-                       px-4 py-3 flex-row items-center gap-3">
+      <View style={{
+        backgroundColor: '#fff',
+        borderBottomWidth: 1, borderBottomColor: '#f0f0f0',
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
+        flexDirection: 'row', alignItems: 'center',
+        gap: spacing.sm,
+      }}>
         <TouchableOpacity
           onPress={() => router.back()}
-          className="bg-neutral p-2 rounded-xl"
+          hitSlop={12}
+          style={{
+            backgroundColor: '#F5F5F5',
+            width: touch.comodo, height: touch.comodo,
+            borderRadius: s(12),
+            alignItems: 'center', justifyContent: 'center',
+          }}
         >
-          <Ionicons name="arrow-back" size={22} color="#1C2833" />
+          <Ionicons name="arrow-back" size={iconSize.lg} color="#1C2833" />
         </TouchableOpacity>
 
-        <View className="flex-1">
-          <Text
-            className="text-dark font-bold"
-            style={{ fontSize: fontSize.lg }}
-          >
+        <View style={{ flex: 1 }}>
+          <Text style={{
+            color: '#1C2833', fontWeight: 'bold', fontSize: fontSize.lg,
+          }} allowFontScaling={false}>
             {esRonda ? 'Nueva ronda' : 'Nuevo pedido'}
           </Text>
-          <Text
-            className="text-gray-400"
-            style={{ fontSize: fontSize.xs }}
-          >
+          <Text style={{
+            color: '#9CA3AF', fontSize: fontSize.xs,
+          }} allowFontScaling={false}>
             {mesaSeleccionada
               ? `${mesaSeleccionada.alias} • ${mesaSeleccionada.zonaNombre}`
-              : 'Para llevar'
-            }
+              : 'Para llevar'}
           </Text>
         </View>
 
-        {/* Contador carrito móvil */}
-        {!showSideBySide && totalItems() > 0 && (
-          <View className="bg-primary px-3 py-1 rounded-xl">
-            <Text className="text-white font-bold"
-              style={{ fontSize: fontSize.sm }}
-            >
+        {/* Contador carrito */}
+        {!showSideBySide && hayCarrito && (
+          <View style={{
+            backgroundColor: ROJO,
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.xs,
+            borderRadius: s(12),
+          }}>
+            <Text style={{
+              color: '#fff', fontWeight: 'bold', fontSize: fontSize.sm,
+            }} allowFontScaling={false}>
               {totalItems()} en pedido
             </Text>
           </View>
@@ -212,40 +242,52 @@ export default function NuevoPedidoScreen() {
       </View>
 
       {/* ── Layout principal ─────────────────── */}
-      <View className={`flex-1 ${showSideBySide ? 'flex-row' : 'flex-col'}`}>
+      <View style={{
+        flex: 1,
+        flexDirection: showSideBySide ? 'row' : 'column',
+      }}>
 
         {/* ── Panel carta ──────────────────────── */}
         <View style={{ flex: 1 }}>
 
-          {/* Buscador — FIJO, no hace parte del scroll */}
-          <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}>
+          {/* Buscador — fijo */}
+          <View style={{
+            paddingHorizontal: spacing.md,
+            paddingTop: spacing.sm,
+            paddingBottom: spacing.xs,
+          }}>
             <View style={{
               flexDirection: 'row', alignItems: 'center',
-              backgroundColor: '#fff', borderRadius: 12,
+              backgroundColor: '#fff', borderRadius: s(12),
               borderWidth: 1.5, borderColor: '#e0e0e0',
-              paddingHorizontal: 12, gap: 8,
+              paddingHorizontal: spacing.md,
+              height: touch.comodo,
+              gap: spacing.sm,
             }}>
-              <Ionicons name="search" size={18} color="#9CA3AF" />
+              <Ionicons name="search" size={iconSize.md} color="#9CA3AF" />
               <TextInput
                 style={{
-                  flex: 1, paddingVertical: 12,
-                  fontSize: fontSize.sm, color: '#1a1a1a'
+                  flex: 1, height: '100%',
+                  fontSize: fontSize.base, color: '#1a1a1a',
                 }}
                 placeholder="Buscar en la carta..."
                 placeholderTextColor="#9CA3AF"
                 value={busqueda}
                 onChangeText={setBusqueda}
+                allowFontScaling={false}
               />
               {busqueda.length > 0 && (
-                <TouchableOpacity onPress={() => setBusqueda('')}>
-                  <Ionicons name="close-circle" size={18} color="#9CA3AF" />
+                <TouchableOpacity onPress={() => setBusqueda('')} hitSlop={16}>
+                  <Ionicons name="close-circle" size={iconSize.md} color="#9CA3AF" />
                 </TouchableOpacity>
               )}
             </View>
           </View>
 
-          {/* Categorías — FIJAS, altura fija */}
-          <View style={{ height: 52 }}>
+          {/* Categorías — altura escalada.
+              Antes era 52 fijo y con el factor de tablet el
+              contenido no cabía: por eso se veían cortadas. */}
+          <View style={{ height: touch.comodo + spacing.md }}>
             <CategoriaTab
               categorias={categorias}
               seleccionada={categoriaActiva}
@@ -259,24 +301,32 @@ export default function NuevoPedidoScreen() {
             keyExtractor={item => String(item.articuloID)}
             numColumns={columnasArticulos}
             key={`cols-${columnasArticulos}`}
-            contentContainerStyle={{ padding: 12 }}
+            renderItem={renderArticulo}
+            contentContainerStyle={{
+              padding: spacing.sm,
+              // Espacio para que la última fila no quede debajo
+              // de la barra del carrito.
+              paddingBottom: spacing.sm +
+                (!showSideBySide && hayCarrito ? altoBarraCarrito + insets.bottom : 0),
+            }}
             columnWrapperStyle={
               columnasArticulos > 1
-                ? { gap: 12, marginBottom: 12 }
+                ? { gap: spacing.sm, marginBottom: spacing.sm }
                 : undefined
             }
-            renderItem={({ item }) => (
-              <View style={{ flex: 1 }}>
-                <ArticuloCard articulo={item} />
-              </View>
-            )}
+            // Rendimiento en la tablet de 2GB
+            removeClippedSubviews
+            initialNumToRender={9}
+            maxToRenderPerBatch={6}
+            windowSize={5}
+            updateCellsBatchingPeriod={60}
             ListEmptyComponent={
-              <View style={{ paddingVertical: 64, alignItems: 'center' }}>
-                <Text style={{ fontSize: 48 }}>🔍</Text>
+              <View style={{ paddingVertical: s(64), alignItems: 'center' }}>
+                <Text style={{ fontSize: s(48) }}>🔍</Text>
                 <Text style={{
-                  color: '#9CA3AF', marginTop: 12,
-                  fontSize: fontSize.base
-                }}>
+                  color: '#9CA3AF', marginTop: spacing.sm,
+                  fontSize: fontSize.base,
+                }} allowFontScaling={false}>
                   No se encontraron artículos
                 </Text>
               </View>
@@ -286,7 +336,10 @@ export default function NuevoPedidoScreen() {
 
         {/* ── Panel resumen — tablet landscape ─── */}
         {showSideBySide && (
-          <View className="w-80 border-l border-gray-200">
+          <View style={{
+            width: s(320),
+            borderLeftWidth: 1, borderLeftColor: '#e5e7eb',
+          }}>
             <ResumenPedido
               onConfirmar={handleConfirmar}
               loading={loadingEnvio}
@@ -296,39 +349,47 @@ export default function NuevoPedidoScreen() {
         )}
       </View>
 
-      {/* ── Botón flotante resumen — móvil / portrait ── */}
-      {!showSideBySide && totalItems() > 0 && (
+      {/* ── Barra del carrito — móvil / portrait ── */}
+      {!showSideBySide && hayCarrito && (
         <View style={{
           backgroundColor: '#fff',
           borderTopWidth: 1, borderTopColor: '#f0f0f0',
-          padding: 16,
+          paddingHorizontal: spacing.md,
+          paddingTop: spacing.md,
+          // La clave: respeta la barra de navegación de Android.
+          paddingBottom: spacing.md + insets.bottom,
         }}>
           <TouchableOpacity
             onPress={() => setModalCarritoVisible(true)}
             style={{
               backgroundColor: ROJO,
-              borderRadius: 16, paddingVertical: 14,
+              borderRadius: s(16),
+              height: touch.grande,
               flexDirection: 'row', alignItems: 'center',
               justifyContent: 'space-between',
-              paddingHorizontal: 20,
-              shadowColor: ROJO,
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.3, shadowRadius: 8,
-              elevation: 5,
+              paddingHorizontal: spacing.lg,
+              elevation: 4,
             }}
           >
             <View style={{
               backgroundColor: 'rgba(255,255,255,0.25)',
-              borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4,
+              borderRadius: s(10),
+              paddingHorizontal: spacing.sm,
+              paddingVertical: spacing.xs,
+              minWidth: s(32), alignItems: 'center',
             }}>
-              <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>
+              <Text style={{
+                color: '#fff', fontWeight: 'bold', fontSize: fontSize.base,
+              }} allowFontScaling={false}>
                 {totalItems()}
               </Text>
             </View>
-            <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 15 }}>
+            <Text style={{
+              color: '#fff', fontWeight: 'bold', fontSize: fontSize.md,
+            }} allowFontScaling={false}>
               Ver mi pedido
             </Text>
-            <Ionicons name="cart" size={22} color="#fff" />
+            <Ionicons name="cart" size={iconSize.lg} color="#fff" />
           </TouchableOpacity>
         </View>
       )}

@@ -3,7 +3,7 @@
 import React from 'react';
 import { TouchableOpacity, View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Mesa, EstadoMesa } from '../../types';
+import { Mesa, EstadoServicio } from '../../types';
 import { useResponsive } from '../../hooks/useResponsive';
 
 interface MesaCardProps {
@@ -12,8 +12,17 @@ interface MesaCardProps {
   selected?: boolean;
 }
 
-// Máquina de estados: Libre → Ocupada → Sucia → Libre
-const ESTADO_CONFIG: Record<EstadoMesa, {
+// ══════════════════════════════════════════════════════
+//  ESTADO DE SERVICIO
+//
+//    Verde   → libre
+//    Naranja → pedido tomado, falta entregarlo en la mesa
+//    Rojo    → entregado; la mesa está comiendo y ya se puede cobrar
+//
+//  El rojo NO es alarma: es "ocupada". La demora se avisa aparte,
+//  con el reloj en rojo dentro de la tarjeta naranja.
+// ══════════════════════════════════════════════════════
+const SERVICIO_CONFIG: Record<EstadoServicio, {
   bg:     string;
   border: string;
   text:   string;
@@ -27,33 +36,35 @@ const ESTADO_CONFIG: Record<EstadoMesa, {
     icono:  'checkmark-circle',
     label:  'Libre',
   },
-  'Ocupada': {
-      bg:     '#FFF5F5',
-      border: '#C0392B',
-      text:   '#C0392B',
-      icono:  'people',
-      label:  'Ocupada',
+  'Tomado': {
+    bg:     '#FFF7ED',
+    border: '#E67E22',
+    text:   '#B45309',
+    icono:  'time',
+    label:  'Sin entregar',
   },
-  'Sucia': {
-    bg:     '#F9FAFB',
-    border: '#9CA3AF',
-    text:   '#6B7280',
-    icono:  'trash-outline',
-    label:  'Sucia',
-  },
-  'Reservada': {
-    bg:     '#FEFCE8',
-    border: '#B7950B',
-    text:   '#B7950B',
-    icono:  'calendar',
-    label:  'Reservada',
+  'Entregado': {
+    bg:     '#FFF5F5',
+    border: '#C0392B',
+    text:   '#C0392B',
+    icono:  'restaurant',
+    label:  'Entregado',
   },
 };
+
+const ROJO_ALERTA = '#DC2626';
 
 export function MesaCard({ mesa, onPress, selected = false }: MesaCardProps) {
   const { mesaCardSize, fontSize, isTablet } = useResponsive();
 
-  const config = ESTADO_CONFIG[mesa.estado] ?? ESTADO_CONFIG['Libre'];
+  // Si el backend todavía no manda estadoServicio (versión vieja),
+  // se deduce del estado de la mesa para no dejar la tarjeta en blanco.
+  const servicio: EstadoServicio =
+    mesa.estadoServicio ??
+    (mesa.pedidoID ? 'Entregado' : 'Libre');
+
+  const config = SERVICIO_CONFIG[servicio] ?? SERVICIO_CONFIG['Libre'];
+  const demorado = !!mesa.demorado;
 
   return (
     <TouchableOpacity
@@ -63,12 +74,15 @@ export function MesaCard({ mesa, onPress, selected = false }: MesaCardProps) {
         width:            mesaCardSize,
         height:           mesaCardSize,
         backgroundColor:  config.bg,
-        borderColor:      selected ? '#F39C12' : config.border,
-        borderWidth:      selected ? 3 : 2,
+        borderColor:      selected ? '#F39C12'
+                        : demorado ? ROJO_ALERTA
+                        : config.border,
+        // La demora engruesa el borde: se ve de lejos sin cambiar
+        // el color que identifica el estado.
+        borderWidth:      selected ? 3 : demorado ? 3 : 2,
         borderRadius:     16,
         alignItems:       'center',
         justifyContent:   'center',
-        // Sombra leve cuando está seleccionada
         elevation:        selected ? 6 : 1,
         shadowColor:      '#000',
         shadowOffset:     { width: 0, height: selected ? 3 : 1 },
@@ -92,13 +106,13 @@ export function MesaCard({ mesa, onPress, selected = false }: MesaCardProps) {
       {/* Ícono de estado */}
       <Ionicons
         name={config.icono as any}
-        size={isTablet ? 28 : 22}
-        color={config.text}
-        style={{ marginVertical: 4 }}
+        size={isTablet ? 26 : 20}
+        color={demorado ? ROJO_ALERTA : config.text}
+        style={{ marginVertical: 3 }}
       />
 
       {/* Mesero si está ocupada */}
-      {mesa.estado === 'Ocupada' && mesa.mesero && (
+      {servicio !== 'Libre' && mesa.mesero && (
         <Text
           style={{
             color:    '#6B7280',
@@ -112,44 +126,50 @@ export function MesaCard({ mesa, onPress, selected = false }: MesaCardProps) {
         </Text>
       )}
 
-      {/* Tiempo ocupada — rojo si pasa de 60 min
-      {mesa.estado === 'Ocupada' && mesa.minutosOcupada != null && (
+      {/* Reloj: solo mientras falte entregar.
+          Ya entregado, el tiempo deja de ser una alerta. */}
+      {servicio === 'Tomado' && mesa.minutosSinEntregar != null && (
         <Text
           style={{
-            color:      (mesa.minutosOcupada ?? 0) > 60 ? '#E74C3C' : '#9CA3AF',
+            color:      demorado ? ROJO_ALERTA : '#9CA3AF',
             fontSize:   fontSize.xs,
-            fontWeight: '600',
+            fontWeight: demorado ? '700' : '600',
           }}
         >
-          {mesa.minutosOcupada}m
+          {mesa.minutosSinEntregar}m
         </Text>
       )}
-         */}
-
-      {/* Total visible si está ocupada y tiene cuenta
-      {mesa.estado === 'Ocupada' && mesa.totalCuenta != null && (
-        <Text
-          style={{
-            color:      config.text,
-            fontSize:   fontSize.xs,
-            fontWeight: '700',
-          }}
-        >
-          ${mesa.totalCuenta.toLocaleString()}
-        </Text>
-      )}
-        */}
 
       {/* Label de estado */}
       <Text
         style={{
-          color:      config.text,
+          color:      demorado ? ROJO_ALERTA : config.text,
           fontSize:   fontSize.xs,
           fontWeight: '500',
         }}
+        numberOfLines={1}
       >
-        {config.label}
+        {demorado ? 'Demorado' : config.label}
       </Text>
+
+      {/* Contador de rondas pendientes cuando hay más de una */}
+      {servicio === 'Tomado' && (mesa.rondasPendientes ?? 0) > 1 && (
+        <View
+          style={{
+            position: 'absolute',
+            top: 6, right: 6,
+            backgroundColor: '#E67E22',
+            minWidth: 18, height: 18,
+            borderRadius: 9,
+            alignItems: 'center', justifyContent: 'center',
+            paddingHorizontal: 4,
+          }}
+        >
+          <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }}>
+            {mesa.rondasPendientes}
+          </Text>
+        </View>
+      )}
     </TouchableOpacity>
   );
 }

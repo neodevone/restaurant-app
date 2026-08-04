@@ -13,6 +13,21 @@ interface ArticuloCardProps {
 
 const ROJO = '#C0392B';
 
+// ============================================================
+//  Principio de este archivo:
+//  Los TAMAÑOS VISUALES son los originales, sin escalar. Lo que
+//  crece es el ÁREA DE TOQUE, vía hitSlop, que es invisible.
+//
+//  hitSlop uniforme  -> para botones aislados.
+//  hitSlop direccional -> para botones vecinos. Si dos botones
+//  separados por 16px llevan hitSlop 16 uniforme, sus áreas se
+//  solapan y Android elige cualquiera. Por eso los laterales van
+//  siempre por debajo de la mitad del gap.
+// ============================================================
+
+const HIT_AISLADO = 14;
+const HIT_VECINO  = { top: 16, bottom: 16, left: 6, right: 6 };
+
 export function ArticuloCard({ articulo }: ArticuloCardProps) {
   const { isTablet, fontSize } = useResponsive();
   const { agregarItem, incrementar, decrementar, quitarItem, itemCount } = usePedidoStore();
@@ -38,10 +53,7 @@ export function ArticuloCard({ articulo }: ArticuloCardProps) {
       borderWidth: 2,
       borderColor: enCarrito ? ROJO : 'transparent',
       opacity: agotado ? 0.5 : 1,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.06,
-      shadowRadius: 4,
+      // shadow* no hace nada en Android y se evalúa por tarjeta.
       elevation: 2,
     }}>
 
@@ -51,7 +63,6 @@ export function ArticuloCard({ articulo }: ArticuloCardProps) {
         backgroundColor: '#f5f5f5',
         alignItems: 'center',
         justifyContent: 'center',
-        position: 'relative',
       }}>
         {articulo.imagenURL ? (
           <Image
@@ -71,16 +82,21 @@ export function ArticuloCard({ articulo }: ArticuloCardProps) {
             paddingHorizontal: 8, paddingVertical: 3,
             borderRadius: 8,
           }}>
-            <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }}>
+            <Text
+              allowFontScaling={false}
+              style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }}
+            >
               Agotado
             </Text>
           </View>
         )}
 
-        {/* Botón X — quitar todo cuando está en carrito */}
+        {/* Botón X — quitar todo.
+            Aislado en la esquina: hitSlop uniforme sin riesgo. */}
         {enCarrito && (
           <TouchableOpacity
             onPress={() => quitarItem(articulo.articuloID)}
+            hitSlop={HIT_AISLADO}
             style={{
               position: 'absolute', top: 6, left: 6,
               backgroundColor: 'rgba(192,57,43,0.85)',
@@ -92,15 +108,19 @@ export function ArticuloCard({ articulo }: ArticuloCardProps) {
           </TouchableOpacity>
         )}
 
-        {/* Badge cantidad cuando está en carrito */}
+        {/* Badge cantidad */}
         {enCarrito && (
           <View style={{
             position: 'absolute', top: 6, right: 6,
             backgroundColor: ROJO,
-            width: 26, height: 26, borderRadius: 13,
+            minWidth: 26, height: 26, borderRadius: 13,
+            paddingHorizontal: 4,
             alignItems: 'center', justifyContent: 'center',
           }}>
-            <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
+            <Text
+              allowFontScaling={false}
+              style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}
+            >
               {cantidad}
             </Text>
           </View>
@@ -110,72 +130,93 @@ export function ArticuloCard({ articulo }: ArticuloCardProps) {
       {/* ── Info ───────────────────────────── */}
       <View style={{ padding: 10 }}>
         <Text
+          allowFontScaling={false}
           style={{ fontSize: fontSize.sm, fontWeight: 'bold', color: '#1a1a1a' }}
           numberOfLines={2}
         >
           {articulo.nombre}
         </Text>
 
-        {/* Precio + controles */}
+        {/* Fila: precio + botón agregar */}
         <View style={{
           flexDirection: 'row', alignItems: 'center',
           justifyContent: 'space-between', marginTop: 8,
         }}>
-          <Text style={{
-            fontSize: fontSize.base, fontWeight: 'bold', color: ROJO
-          }}>
+          <Text
+            allowFontScaling={false}
+            numberOfLines={1}
+            style={{
+              flexShrink: 1,
+              fontSize: fontSize.base, fontWeight: 'bold', color: ROJO,
+            }}
+          >
             ${articulo.precioVenta.toLocaleString()}
           </Text>
 
-          {enCarrito ? (
-            <View style={{
-              flexDirection: 'row', alignItems: 'center', gap: 6,
-              backgroundColor: 'rgba(192,57,43,0.08)',
-              borderRadius: 10, paddingHorizontal: 6, paddingVertical: 4,
-            }}>
-              <TouchableOpacity
-                onPress={() => decrementar(articulo.articuloID)}
-                style={{
-                  width: 26, height: 26, borderRadius: 8,
-                  backgroundColor: ROJO,
-                  alignItems: 'center', justifyContent: 'center',
-                }}
-              >
-                <Ionicons name="remove" size={14} color="white" />
-              </TouchableOpacity>
-
-              <Text style={{
-                fontSize: fontSize.base, fontWeight: 'bold',
-                color: ROJO, minWidth: 18, textAlign: 'center',
-              }}>
-                {cantidad}
-              </Text>
-
-              <TouchableOpacity
-                onPress={() => incrementar(articulo.articuloID)}
-                style={{
-                  width: 26, height: 26, borderRadius: 8,
-                  backgroundColor: ROJO,
-                  alignItems: 'center', justifyContent: 'center',
-                }}
-              >
-                <Ionicons name="add" size={14} color="white" />
-              </TouchableOpacity>
-            </View>
-          ) : (
+          {!enCarrito && (
             <TouchableOpacity
               onPress={handleAgregar}
               disabled={agotado}
+              hitSlop={HIT_AISLADO}
               style={{
                 backgroundColor: ROJO,
                 width: 34, height: 34, borderRadius: 10,
                 alignItems: 'center', justifyContent: 'center',
+                marginLeft: 8,
               }}
             >
               <Ionicons name="add" size={20} color="white" />
             </TouchableOpacity>
           )}
         </View>
+
+        {/* Controles en su PROPIA fila cuando está en el carrito.
+            Antes compartían fila con el precio y en una tarjeta de
+            ~180px el "+" se salía del borde y no se veía. */}
+        {enCarrito && (
+          <View style={{
+            flexDirection: 'row', alignItems: 'center',
+            justifyContent: 'center', gap: 18,
+            backgroundColor: 'rgba(192,57,43,0.08)',
+            borderRadius: 10,
+            paddingVertical: 5,
+            marginTop: 8,
+          }}>
+            <TouchableOpacity
+              onPress={() => decrementar(articulo.articuloID)}
+              hitSlop={HIT_VECINO}
+              style={{
+                width: 26, height: 26, borderRadius: 8,
+                backgroundColor: ROJO,
+                alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              <Ionicons name="remove" size={14} color="white" />
+            </TouchableOpacity>
+
+            <Text
+              allowFontScaling={false}
+              style={{
+                fontSize: fontSize.base, fontWeight: 'bold',
+                color: ROJO, minWidth: 18, textAlign: 'center',
+              }}
+            >
+              {cantidad}
+            </Text>
+
+            <TouchableOpacity
+              onPress={() => incrementar(articulo.articuloID)}
+              hitSlop={HIT_VECINO}
+              style={{
+                width: 26, height: 26, borderRadius: 8,
+                backgroundColor: ROJO,
+                alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              <Ionicons name="add" size={14} color="white" />
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     </View>
   );

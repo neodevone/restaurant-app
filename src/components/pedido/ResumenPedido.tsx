@@ -5,6 +5,7 @@ import {
   View, Text, ScrollView,
   TouchableOpacity, TextInput,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { usePedidoStore } from '../../store/pedido.store';
 import { useResponsive } from '../../hooks/useResponsive';
@@ -13,15 +14,19 @@ import { Button } from '../ui/Button';
 interface ResumenPedidoProps {
   onConfirmar: () => void;
   loading:     boolean;
-  esRonda?:    boolean; // true = es una ronda adicional
+  esRonda?:    boolean;
 }
+
+const ROJO = '#C0392B';
 
 export function ResumenPedido({
   onConfirmar,
   loading,
   esRonda = false,
 }: ResumenPedidoProps) {
-  const { fontSize } = useResponsive();
+  const { fontSize, spacing, iconSize, touch, s } = useResponsive();
+  const insets = useSafeAreaInsets();
+
   const {
     items,
     mesaSeleccionada,
@@ -40,33 +45,47 @@ export function ResumenPedido({
 
   const hayItems = items.length > 0;
 
+  // Las clases de NativeWind (w-7 h-7 = 28px) son fijas y no
+  // escalan. Los controles táctiles van con tokens.
+  const hitAdyacente = { top: 12, bottom: 12, left: 4, right: 4 };
+  const ladoControl = s(32);
+
   return (
-    <View className="flex-1 bg-white">
+    <View style={{ flex: 1, backgroundColor: '#fff' }}>
 
       {/* ── Header del resumen ───────────────── */}
-      <View className="bg-primary px-4 py-3">
-        <View className="flex-row items-center justify-between">
+      <View style={{
+        backgroundColor: ROJO,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
+      }}>
+        <View style={{
+          flexDirection: 'row', alignItems: 'center',
+          justifyContent: 'space-between',
+        }}>
           <View>
-            <Text
-              className="text-white font-bold"
-              style={{ fontSize: fontSize.base }}
-            >
+            <Text style={{
+              color: '#fff', fontWeight: 'bold', fontSize: fontSize.base,
+            }} allowFontScaling={false}>
               {esRonda ? '➕ Nueva ronda' : '🛒 Pedido'}
             </Text>
             {mesaSeleccionada && (
-              <Text
-                className="text-blue-200"
-                style={{ fontSize: fontSize.xs }}
-              >
+              <Text style={{
+                color: 'rgba(255,255,255,0.75)', fontSize: fontSize.xs,
+              }} allowFontScaling={false}>
                 {mesaSeleccionada.alias} • {mesaSeleccionada.zonaNombre}
               </Text>
             )}
           </View>
-          <View className="bg-white/20 px-3 py-1 rounded-xl">
-            <Text
-              className="text-white font-bold"
-              style={{ fontSize: fontSize.sm }}
-            >
+          <View style={{
+            backgroundColor: 'rgba(255,255,255,0.2)',
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.xs,
+            borderRadius: s(12),
+          }}>
+            <Text style={{
+              color: '#fff', fontWeight: 'bold', fontSize: fontSize.sm,
+            }} allowFontScaling={false}>
               {totalItems()} ítems
             </Text>
           </View>
@@ -75,144 +94,178 @@ export function ResumenPedido({
 
       {/* ── Lista de ítems ───────────────────── */}
       <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ padding: 12 }}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: spacing.sm }}
       >
         {!hayItems ? (
-          <View className="py-12 items-center">
-            <Text style={{ fontSize: 48 }}>🛒</Text>
-            <Text
-              className="text-gray-400 mt-3 text-center"
-              style={{ fontSize: fontSize.sm }}
-            >
+          <View style={{ paddingVertical: s(48), alignItems: 'center' }}>
+            <Text style={{ fontSize: s(48) }}>🛒</Text>
+            <Text style={{
+              color: '#9CA3AF', marginTop: spacing.sm,
+              textAlign: 'center', fontSize: fontSize.sm,
+            }} allowFontScaling={false}>
               Selecciona artículos{'\n'}de la carta
             </Text>
           </View>
         ) : (
-          items.map(item => (
-            <View
-              key={item.articuloID}
-              className="bg-neutral rounded-xl p-3 mb-2"
-            >
-              {/* Fila principal */}
-              <View className="flex-row items-center gap-2">
+          items.map(item => {
+            const esUltimo = item.cantidad <= 1;
 
-                {/* Controles cantidad */}
-                <View className="flex-row items-center gap-1">
-                  <TouchableOpacity
-                    onPress={() => decrementar(item.articuloID)}
-                    className="w-7 h-7 bg-white border border-gray-200
-                               rounded-lg items-center justify-center"
-                  >
-                    <Ionicons name="remove" size={14} color="#1C2833" />
-                  </TouchableOpacity>
+            return (
+              <View key={item.articuloID} style={{
+                backgroundColor: '#F5F5F5',
+                borderRadius: s(12),
+                padding: spacing.sm,
+                marginBottom: spacing.sm,
+              }}>
+                {/* Fila principal */}
+                <View style={{
+                  flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
+                }}>
+                  {/* Controles cantidad. En cantidad 1 el "−" se
+                      vuelve eliminar: un control menos y sin
+                      riesgo de borrar queriendo sumar. */}
+                  <View style={{
+                    flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
+                  }}>
+                    <TouchableOpacity
+                      onPress={() =>
+                        esUltimo
+                          ? quitarItem(item.articuloID)
+                          : decrementar(item.articuloID)
+                      }
+                      hitSlop={hitAdyacente}
+                      style={{
+                        width: ladoControl, height: ladoControl,
+                        borderRadius: s(8),
+                        backgroundColor: esUltimo ? '#E5E7EB' : '#fff',
+                        borderWidth: 1, borderColor: '#e0e0e0',
+                        alignItems: 'center', justifyContent: 'center',
+                      }}
+                    >
+                      <Ionicons
+                        name={esUltimo ? 'trash-outline' : 'remove'}
+                        size={iconSize.sm}
+                        color={esUltimo ? '#922B21' : '#1C2833'}
+                      />
+                    </TouchableOpacity>
 
-                  <Text
-                    className="text-dark font-bold w-6 text-center"
-                    style={{ fontSize: fontSize.sm }}
-                  >
-                    {item.cantidad}
+                    <Text style={{
+                      color: '#1C2833', fontWeight: 'bold',
+                      minWidth: s(22), textAlign: 'center',
+                      fontSize: fontSize.sm,
+                    }} allowFontScaling={false}>
+                      {item.cantidad}
+                    </Text>
+
+                    <TouchableOpacity
+                      onPress={() => incrementar(item.articuloID)}
+                      hitSlop={hitAdyacente}
+                      style={{
+                        width: ladoControl, height: ladoControl,
+                        borderRadius: s(8),
+                        backgroundColor: ROJO,
+                        alignItems: 'center', justifyContent: 'center',
+                      }}
+                    >
+                      <Ionicons name="add" size={iconSize.sm} color="white" />
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Nombre */}
+                  <Text style={{
+                    flex: 1, color: '#1C2833', fontWeight: '600',
+                    fontSize: fontSize.sm,
+                  }} numberOfLines={1} allowFontScaling={false}>
+                    {item.nombre}
                   </Text>
 
-                  <TouchableOpacity
-                    onPress={() => incrementar(item.articuloID)}
-                    className="w-7 h-7 bg-primary rounded-lg
-                               items-center justify-center"
-                  >
-                    <Ionicons name="add" size={14} color="white" />
-                  </TouchableOpacity>
+                  {/* Precio */}
+                  <Text style={{
+                    color: ROJO, fontWeight: 'bold', fontSize: fontSize.sm,
+                  }} allowFontScaling={false}>
+                    ${(item.precioVenta * item.cantidad).toLocaleString()}
+                  </Text>
                 </View>
 
-                {/* Nombre */}
-                <Text
-                  className="flex-1 text-dark font-semibold"
-                  style={{ fontSize: fontSize.sm }}
-                  numberOfLines={1}
-                >
-                  {item.nombre}
-                </Text>
-
-                {/* Precio */}
-                <Text
-                  className="text-primary font-bold"
-                  style={{ fontSize: fontSize.sm }}
-                >
-                  ${(item.precioVenta * item.cantidad).toLocaleString()}
-                </Text>
-
-                {/* Eliminar */}
-                <TouchableOpacity
-                  onPress={() => quitarItem(item.articuloID)}
-                  className="ml-1"
-                >
-                  <Ionicons name="trash-outline" size={16} color="#922B21" />
-                </TouchableOpacity>
-              </View>
-
-              {/* Nota especial */}
-              {itemEditandoNota === item.articuloID ? (
-                <TextInput
-                  className="bg-white border border-gray-200 rounded-lg
-                             px-3 py-2 mt-2 text-dark"
-                  style={{ fontSize: fontSize.xs }}
-                  placeholder="Ej: sin cebolla, término medio..."
-                  value={item.notasEspeciales ?? ''}
-                  onChangeText={(t) => actualizarNota(item.articuloID, t)}
-                  onBlur={() => setItemEditandoNota(null)}
-                  autoFocus
-                  maxLength={100}
-                />
-              ) : (
-                <TouchableOpacity
-                  onPress={() => setItemEditandoNota(item.articuloID)}
-                  className="flex-row items-center gap-1 mt-1.5"
-                >
-                  <Ionicons
-                    name={item.notasEspeciales
-                      ? 'chatbubble'
-                      : 'chatbubble-outline'
-                    }
-                    size={12}
-                    color="#9CA3AF"
+                {/* Nota especial */}
+                {itemEditandoNota === item.articuloID ? (
+                  <TextInput
+                    style={{
+                      backgroundColor: '#fff',
+                      borderWidth: 1, borderColor: '#e0e0e0',
+                      borderRadius: s(8),
+                      paddingHorizontal: spacing.sm,
+                      height: touch.min,
+                      marginTop: spacing.sm,
+                      color: '#1C2833',
+                      fontSize: fontSize.xs,
+                    }}
+                    placeholder="Ej: sin cebolla, término medio..."
+                    placeholderTextColor="#9CA3AF"
+                    value={item.notasEspeciales ?? ''}
+                    onChangeText={(t) => actualizarNota(item.articuloID, t)}
+                    onBlur={() => setItemEditandoNota(null)}
+                    autoFocus
+                    maxLength={100}
+                    allowFontScaling={false}
                   />
-                  <Text
-                    className={item.notasEspeciales
-                      ? 'text-secondary'
-                      : 'text-gray-400'
-                    }
-                    style={{ fontSize: fontSize.xs }}
-                    numberOfLines={1}
+                ) : (
+                  <TouchableOpacity
+                    onPress={() => setItemEditandoNota(item.articuloID)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    style={{
+                      flexDirection: 'row', alignItems: 'center',
+                      gap: spacing.xs, marginTop: spacing.xs,
+                      minHeight: s(28),
+                    }}
                   >
-                    {item.notasEspeciales
-                      ? item.notasEspeciales
-                      : 'Agregar nota...'
-                    }
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          ))
+                    <Ionicons
+                      name={item.notasEspeciales ? 'chatbubble' : 'chatbubble-outline'}
+                      size={iconSize.sm}
+                      color="#9CA3AF"
+                    />
+                    <Text style={{
+                      color: item.notasEspeciales ? '#B7950B' : '#9CA3AF',
+                      fontSize: fontSize.xs,
+                    }} numberOfLines={1} allowFontScaling={false}>
+                      {item.notasEspeciales || 'Agregar nota...'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            );
+          })
         )}
 
         {/* Nota general del pedido */}
         {hayItems && (
-          <View className="mt-2 mb-4">
-            <Text
-              className="text-gray-500 font-semibold mb-1"
-              style={{ fontSize: fontSize.xs }}
-            >
+          <View style={{ marginTop: spacing.sm, marginBottom: spacing.md }}>
+            <Text style={{
+              color: '#6B7280', fontWeight: '600',
+              marginBottom: spacing.xs, fontSize: fontSize.xs,
+            }} allowFontScaling={false}>
               Nota general para cocina
             </Text>
             <TextInput
-              className="bg-neutral border border-gray-200 rounded-xl
-                         px-3 py-2 text-dark"
-              style={{ fontSize: fontSize.xs }}
+              style={{
+                backgroundColor: '#F5F5F5',
+                borderWidth: 1, borderColor: '#e0e0e0',
+                borderRadius: s(12),
+                paddingHorizontal: spacing.sm,
+                paddingVertical: spacing.sm,
+                minHeight: touch.comodo,
+                color: '#1C2833',
+                fontSize: fontSize.xs,
+                textAlignVertical: 'top',
+              }}
               placeholder="Ej: cliente alérgico a mariscos..."
+              placeholderTextColor="#9CA3AF"
               value={notasGenerales}
               onChangeText={setNotasGenerales}
               multiline
-              numberOfLines={2}
               maxLength={200}
+              allowFontScaling={false}
             />
           </View>
         )}
@@ -220,53 +273,50 @@ export function ResumenPedido({
 
       {/* ── Totales + botón confirmar ────────── */}
       {hayItems && (
-        <View className="border-t border-gray-100 p-4 bg-white">
-
-          {/* Subtotal */}
-          <View className="flex-row justify-between mb-1">
-            <Text
-              className="text-gray-400"
-              style={{ fontSize: fontSize.sm }}
-            >
+        <View style={{
+          borderTopWidth: 1, borderTopColor: '#f0f0f0',
+          backgroundColor: '#fff',
+          paddingHorizontal: spacing.md,
+          paddingTop: spacing.md,
+          paddingBottom: spacing.md + insets.bottom,
+        }}>
+          <View style={{
+            flexDirection: 'row', justifyContent: 'space-between',
+            marginBottom: spacing.xs,
+          }}>
+            <Text style={{ color: '#9CA3AF', fontSize: fontSize.sm }} allowFontScaling={false}>
               Subtotal
             </Text>
-            <Text
-              className="text-dark"
-              style={{ fontSize: fontSize.sm }}
-            >
+            <Text style={{ color: '#1C2833', fontSize: fontSize.sm }} allowFontScaling={false}>
               ${subtotal().toLocaleString()}
             </Text>
           </View>
 
-          {/* IVA */}
-          <View className="flex-row justify-between mb-3">
-            <Text
-              className="text-gray-400"
-              style={{ fontSize: fontSize.sm }}
-            >
+          <View style={{
+            flexDirection: 'row', justifyContent: 'space-between',
+            marginBottom: spacing.sm,
+          }}>
+            <Text style={{ color: '#9CA3AF', fontSize: fontSize.sm }} allowFontScaling={false}>
               IVA (19%)
             </Text>
-            <Text
-              className="text-dark"
-              style={{ fontSize: fontSize.sm }}
-            >
+            <Text style={{ color: '#1C2833', fontSize: fontSize.sm }} allowFontScaling={false}>
               ${(totalCuenta() - subtotal()).toLocaleString()}
             </Text>
           </View>
 
-          {/* Total */}
-          <View className="flex-row justify-between mb-4
-                           pt-3 border-t border-gray-100">
-            <Text
-              className="text-dark font-bold"
-              style={{ fontSize: fontSize.lg }}
-            >
+          <View style={{
+            flexDirection: 'row', justifyContent: 'space-between',
+            marginBottom: spacing.md, paddingTop: spacing.sm,
+            borderTopWidth: 1, borderTopColor: '#f0f0f0',
+          }}>
+            <Text style={{
+              color: '#1C2833', fontWeight: 'bold', fontSize: fontSize.lg,
+            }} allowFontScaling={false}>
               Total
             </Text>
-            <Text
-              className="text-primary font-bold"
-              style={{ fontSize: fontSize.lg }}
-            >
+            <Text style={{
+              color: ROJO, fontWeight: 'bold', fontSize: fontSize.lg,
+            }} allowFontScaling={false}>
               ${totalCuenta().toLocaleString()}
             </Text>
           </View>
