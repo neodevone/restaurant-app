@@ -9,13 +9,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { turnosApi } from '../../src/api/turnos.api';
-import { getErrorMessage } from '../../src/api/client';
 import { useResponsive } from '../../src/hooks/useResponsive';
 import { Card } from '../../src/components/ui/Card';
 import { Button } from '../../src/components/ui/Button';
 import { Badge } from '../../src/components/ui/Badge';
 import { LoadingScreen, LoadingOverlay } from '../../src/components/ui/LoadingScreen';
 import { Turno } from '../../src/types';
+import { mostrarAviso } from '../../src/utils/mensajes';
 
 export default function TurnoScreen() {
   const { isTablet, fontSize } = useResponsive();
@@ -72,7 +72,7 @@ export default function TurnoScreen() {
               setMontoInicial('');
               Alert.alert('✅ Turno abierto', 'El turno fue abierto correctamente');
             } catch (err) {
-              Alert.alert('Error', getErrorMessage(err));
+              mostrarAviso(err);
             } finally {
               setLoadingAccion(false);
             }
@@ -118,7 +118,7 @@ export default function TurnoScreen() {
                 ].join('\n')
               );
             } catch (err) {
-              Alert.alert('Error', getErrorMessage(err));
+              mostrarAviso(err);
             } finally {
               setLoadingAccion(false);
             }

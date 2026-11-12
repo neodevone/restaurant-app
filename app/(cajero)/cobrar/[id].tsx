@@ -14,13 +14,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { pedidosApi } from '../../../src/api/pedidos.api';
 import { pagosApi } from '../../../src/api/pagos.api';
-import { getErrorMessage } from '../../../src/api/client';
 import { useResponsive } from '../../../src/hooks/useResponsive';
 import { Card } from '../../../src/components/ui/Card';
 import { Badge } from '../../../src/components/ui/Badge';
 import { Button } from '../../../src/components/ui/Button';
 import { LoadingScreen, LoadingOverlay } from '../../../src/components/ui/LoadingScreen';
 import { Pedido, DetallePedido, ResumenPago, MetodoPago } from '../../../src/types';
+import { mostrarAviso } from '../../../src/utils/mensajes';
 
 export default function CobrarScreen() {
   const { id }   = useLocalSearchParams<{ id: string }>();
@@ -60,8 +60,8 @@ export default function CobrarScreen() {
       setMetodos(m);
       // Pre-llenar con el saldo pendiente
       setMontoPagado(r.saldoPendiente.toString());
-    } catch {
-      Alert.alert('Error', 'No se pudo cargar el pedido');
+    } catch (err) {
+      mostrarAviso(err, { titulo: 'No se pudo cargar el pedido' });
       router.back();
     } finally {
       setLoading(false);
@@ -132,7 +132,7 @@ export default function CobrarScreen() {
         );
       }
     } catch (err) {
-      Alert.alert('Error', getErrorMessage(err));
+      mostrarAviso(err);
     } finally {
       setLoadingPago(false);
     }

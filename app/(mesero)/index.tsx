@@ -19,6 +19,7 @@ import { MapaMesas } from '../../src/components/mesas/MapaMesas';
 import { LoadingOverlay } from '../../src/components/ui/LoadingScreen';
 import { Mesa, Zona } from '../../src/types';
 import { useSocket } from '../../src/hooks/useSocket';
+import { mostrarAviso } from '../../src/utils/mensajes';
 
 // Mismo tono que la franja de estado, para el botón "Tomar
 // pedido". TODO: reemplazar por el verde real de las tarjetas de
@@ -90,7 +91,7 @@ export default function MapaMesasScreen() {
       cambiarEstadoLocal(mesaSelected.mesaID, 'Libre');
       cerrarModal();
     } catch (err: any) {
-      Alert.alert('Error', err?.response?.data?.message ?? 'No se pudo cambiar el estado');
+      mostrarAviso(err, { titulo: 'No se pudo cambiar el estado' });
     } finally {
       setLoadingAccion(false);
     }

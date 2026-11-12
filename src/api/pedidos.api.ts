@@ -1,6 +1,6 @@
 // src/api/pedidos.api.ts
 
-import { apiClient } from './client';
+import { apiClient, conReintento } from './client';
 import { Pedido, DetallePedido, ItemCarrito } from '../types';
 
 export const pedidosApi = {
@@ -29,7 +29,10 @@ export const pedidosApi = {
     numeroPersonas?: number;
     notasGenerales?: string;
     items: ItemCarrito[];
-  }): Promise<Pedido> => {
+    // Identificador del envío: el mismo en todos los reintentos de este
+    // envío, para que el servidor nunca cree el pedido dos veces.
+    idEnvio: string;
+  }): Promise<Pedido & { repetido?: boolean }> => {
     const payload = {
       ...data,
       items: data.items.map(item => ({
@@ -42,15 +45,17 @@ export const pedidosApi = {
         ),
       })),
     };
-    const res = await apiClient.post('/pedidos', payload);
+    const res = await conReintento(() => apiClient.post('/pedidos', payload));
     return res.data.data;
   },
 
   agregarRonda: async (
     pedidoID: string,
-    items: ItemCarrito[]
-  ): Promise<{ pedido: Pedido; numeroRonda: number }> => {
+    items: ItemCarrito[],
+    idEnvio: string
+  ): Promise<{ pedido: Pedido; numeroRonda: number; repetido?: boolean }> => {
     const payload = {
+      idEnvio,
       items: items.map(item => ({
         articuloID: item.articuloID,
         cantidad: item.cantidad,
@@ -60,7 +65,7 @@ export const pedidosApi = {
         ),
       })),
     };
-    const res = await apiClient.post(`/pedidos/${pedidoID}/ronda`, payload);
+    const res = await conReintento(() => apiClient.post(`/pedidos/${pedidoID}/ronda`, payload));
     return res.data.data;
   },
 

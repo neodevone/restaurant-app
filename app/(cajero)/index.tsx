@@ -17,6 +17,7 @@ import { LoadingScreen, EmptyState, LoadingOverlay } from '../../src/components/
 import { Pedido, Mesa } from '../../src/types';
 
 import { useCajeroStore } from '../../src/store/cajero.store';
+import { mostrarAviso } from '../../src/utils/mensajes';
 
 export default function CajeroIndexScreen() {
   const router = useRouter();
@@ -102,7 +103,7 @@ export default function CajeroIndexScreen() {
       const pedidos = await pagosApi.pedidosPorMesa(mesa.mesaID);
       setPedidosMesa(pedidos);
     } catch (err: any) {
-      Alert.alert('Error', err?.response?.data?.message ?? 'No se pudo cargar la mesa');
+      mostrarAviso(err, { titulo: 'No se pudo cargar la mesa' });
       setModalVisible(false);
     } finally {
       setLoadingMesa(false);
@@ -120,7 +121,7 @@ export default function CajeroIndexScreen() {
       setBuscar('');
       router.push(`/(cajero)/cobrar/${pedido.pedidoID}` as any);
     } catch (err: any) {
-      Alert.alert('Error', err?.response?.data?.message ?? 'No se pudo iniciar el cobro');
+      mostrarAviso(err, { titulo: 'No se pudo iniciar el cobro' });
     } finally {
       setLoadingIniciar(null);
     }

@@ -22,6 +22,7 @@ import { ModalMotivoAnulacion } from '../../../src/components/pedido/ModalMotivo
 import { Pedido, DetallePedido, Comanda } from '../../../src/types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { mostrarAviso } from '../../../src/utils/mensajes';
 
 // ══════════════════════════════════════════════════════
 //  PALETA
@@ -85,8 +86,8 @@ export default function VerPedidoScreen() {
       setPedido(p);
       setDetalle(d);
       setComandas(c);
-    } catch {
-      Alert.alert('Error', 'No se pudo cargar el pedido');
+    } catch (err) {
+      mostrarAviso(err, { titulo: 'No se pudo cargar el pedido' });
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -159,7 +160,7 @@ export default function VerPedidoScreen() {
               await cargarDatos();
               cargarMesas();
             } catch (err) {
-              Alert.alert('Error', getErrorMessage(err));
+              mostrarAviso(err);
             } finally {
               setLoadingAccion(false);
             }
@@ -186,7 +187,7 @@ export default function VerPedidoScreen() {
               await cargarDatos();
               cargarMesas();
             } catch (err) {
-              Alert.alert('Error', getErrorMessage(err));
+              mostrarAviso(err);
             } finally {
               setLoadingAccion(false);
             }
@@ -218,7 +219,7 @@ export default function VerPedidoScreen() {
               cargarMesas();
               router.replace('/(mesero)');
             } catch (err) {
-              Alert.alert('Error', getErrorMessage(err));
+              mostrarAviso(err);
             } finally {
               setLoadingAccion(false);
             }

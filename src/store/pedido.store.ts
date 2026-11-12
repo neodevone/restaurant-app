@@ -3,6 +3,7 @@
 
 import { create } from 'zustand';
 import { ItemCarrito, Mesa } from '../types';
+import { uuidV4 } from '../utils/uuid';
 
 interface PedidoStore {
   // Mesa seleccionada
@@ -16,6 +17,13 @@ interface PedidoStore {
   nombreCliente:  string;
   numeroPersonas: number;
   notasGenerales: string;
+
+  // Identificador del envío en curso. Se crea al tocar "Enviar" y se
+  // reutiliza en los reintentos de ESE carrito, así el servidor reconoce
+  // el reintento y no duplica. Cualquier cambio en el carrito lo descarta:
+  // un carrito distinto es un envío distinto.
+  idEnvio: string | null;
+  idEnvioActual: () => string;
 
   // Acciones — mesa
   seleccionarMesa: (mesa: Mesa | null) => void;
@@ -50,8 +58,17 @@ export const usePedidoStore = create<PedidoStore>((set, get) => ({
   nombreCliente:    '',
   numeroPersonas:   1,
   notasGenerales:   '',
+  idEnvio:          null,
 
-  seleccionarMesa: (mesa) => set({ mesaSeleccionada: mesa }),
+  idEnvioActual: () => {
+    const actual = get().idEnvio;
+    if (actual) return actual;
+    const nuevo = uuidV4();
+    set({ idEnvio: nuevo });
+    return nuevo;
+  },
+
+  seleccionarMesa: (mesa) => set({ mesaSeleccionada: mesa, idEnvio: null }),
 
   agregarItem: (nuevoItem) => {
     const { items } = get();
@@ -65,15 +82,17 @@ export const usePedidoStore = create<PedidoStore>((set, get) => ({
             ? { ...i, cantidad: i.cantidad + 1 }
             : i
         ),
+        idEnvio: null,
       });
     } else {
-      set({ items: [...items, { ...nuevoItem, cantidad: 1 }] });
+      set({ items: [...items, { ...nuevoItem, cantidad: 1 }], idEnvio: null });
     }
   },
 
   quitarItem: (articuloID) => {
     set(state => ({
       items: state.items.filter(i => i.articuloID !== articuloID),
+      idEnvio: null,
     }));
   },
 
@@ -84,6 +103,7 @@ export const usePedidoStore = create<PedidoStore>((set, get) => ({
           ? { ...i, cantidad: i.cantidad + 1 }
           : i
       ),
+      idEnvio: null,
     }));
   },
 
@@ -103,6 +123,7 @@ export const usePedidoStore = create<PedidoStore>((set, get) => ({
             ? { ...i, cantidad: i.cantidad - 1 }
             : i
         ),
+        idEnvio: null,
       });
     }
   },
@@ -114,6 +135,7 @@ export const usePedidoStore = create<PedidoStore>((set, get) => ({
           ? { ...i, notasEspeciales: nota }
           : i
       ),
+      idEnvio: null,
     }));
   },
 
@@ -124,12 +146,13 @@ export const usePedidoStore = create<PedidoStore>((set, get) => ({
     nombreCliente:    '',
     numeroPersonas:   1,
     notasGenerales:   '',
+    idEnvio:          null,
   }),
 
-  setTipoPedido:     (tipoPedido)     => set({ tipoPedido }),
-  setNombreCliente:  (nombreCliente)  => set({ nombreCliente }),
-  setNumeroPersonas: (numeroPersonas) => set({ numeroPersonas }),
-  setNotasGenerales: (notasGenerales) => set({ notasGenerales }),
+  setTipoPedido:     (tipoPedido)     => set({ tipoPedido, idEnvio: null }),
+  setNombreCliente:  (nombreCliente)  => set({ nombreCliente, idEnvio: null }),
+  setNumeroPersonas: (numeroPersonas) => set({ numeroPersonas, idEnvio: null }),
+  setNotasGenerales: (notasGenerales) => set({ notasGenerales, idEnvio: null }),
 
   // Selectores calculados
   totalItems: () =>

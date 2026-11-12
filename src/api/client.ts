@@ -3,6 +3,7 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import { CONFIG } from '../constants/config';
+import { explicarError, esFallaDeRed } from '../utils/mensajes';
 
 export const TOKEN_KEY = 'restaurante_token';
 
@@ -37,10 +38,25 @@ apiClient.interceptors.response.use(
   }
 );
 
-// Helper para extraer el mensaje de error limpio
+// Mensaje amable para el usuario (sin códigos ni la palabra "Error").
+// La traducción vive en src/utils/mensajes.ts; el detalle técnico va a consola.
 export function getErrorMessage(error: unknown): string {
-  if (axios.isAxiosError(error)) {
-    return error.response?.data?.message ?? 'Error de conexión con el servidor';
+  return explicarError(error).mensaje;
+}
+
+/**
+ * Ejecuta un envío idempotente (lleva idEnvio) y lo reintenta si no hubo
+ * respuesta (timeout, sin señal). Es seguro reintentar: el servidor
+ * reconoce el idEnvio y no duplica. Si el servidor SÍ respondió (aunque
+ * sea un rechazo), no se reintenta.
+ */
+export async function conReintento<T>(enviar: () => Promise<T>, reintentos = 1): Promise<T> {
+  for (let intento = 0; ; intento++) {
+    try {
+      return await enviar();
+    } catch (err) {
+      if (intento >= reintentos || !esFallaDeRed(err)) throw err;
+      await new Promise((r) => setTimeout(r, 1500 * (intento + 1)));
+    }
   }
-  return 'Error inesperado';
 }

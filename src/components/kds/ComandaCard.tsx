@@ -9,10 +9,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { Comanda, ItemComanda } from '../../types';
 import { useResponsive } from '../../hooks/useResponsive';
 import { comandasApi } from '../../api/comandas.api';
-import { getErrorMessage } from '../../api/client';
 import { SemaforoReloj } from './Semaforo';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { mostrarAviso } from '../../utils/mensajes';
 
 interface ComandaCardProps {
   comanda:      Comanda;
@@ -48,7 +48,7 @@ export function ComandaCard({
       await comandasApi.marcarEnPreparacion(comanda.comandaID);
       onActualizar();
     } catch (err) {
-      Alert.alert('Error', getErrorMessage(err));
+      mostrarAviso(err);
     } finally {
       setLoading(false);
     }
@@ -68,7 +68,7 @@ export function ComandaCard({
               await comandasApi.marcarLista(comanda.comandaID);
               onActualizar();
             } catch (err) {
-              Alert.alert('Error', getErrorMessage(err));
+              mostrarAviso(err);
             } finally {
               setLoading(false);
             }
@@ -94,7 +94,7 @@ export function ComandaCard({
               await comandasApi.marcarDespachada(comanda.comandaID);
               onActualizar();
             } catch (err) {
-              Alert.alert('Error', getErrorMessage(err));
+              mostrarAviso(err);
             } finally {
               setLoading(false);
             }

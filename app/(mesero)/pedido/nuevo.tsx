@@ -1,6 +1,6 @@
 // app/(mesero)/pedido/nuevo.tsx
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View, Text, TextInput, FlatList,
   TouchableOpacity, Alert,
@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { articulosApi } from '../../../src/api/articulos.api';
 import { pedidosApi } from '../../../src/api/pedidos.api';
-import { getErrorMessage } from '../../../src/api/client';
+import { explicarError } from '../../../src/utils/mensajes';
 import { usePedidoStore } from '../../../src/store/pedido.store';
 import { useMesasStore } from '../../../src/store/mesas.store';
 import { useResponsive } from '../../../src/hooks/useResponsive';
@@ -41,6 +41,7 @@ export default function NuevoPedidoScreen() {
     totalItems,
     notasGenerales,
     numeroPersonas,
+    idEnvioActual,
   } = usePedidoStore();
 
   const { cargarMesas, cambiarEstadoLocal } = useMesasStore();
@@ -75,8 +76,12 @@ export default function NuevoPedidoScreen() {
       setCategorias(cats);
       setArticulos(arts);
       setArticulosFiltrados(arts);
-    } catch {
-      Alert.alert('Error', 'No se pudo cargar la carta');
+    } catch (err) {
+      const a = explicarError(err);
+      Alert.alert(
+        a.tipo === 'sinConexion' ? a.titulo : 'No se pudo cargar la carta',
+        a.tipo === 'sinConexion' ? a.mensaje : 'Revisa la conexión y vuelve a entrar a esta pantalla.'
+      );
     } finally {
       setLoadingDatos(false);
     }
@@ -107,54 +112,85 @@ export default function NuevoPedidoScreen() {
 
   // ── Confirmar pedido o ronda ─────────────────────
 
+  // Candado contra doble toque: el estado de React (loadingEnvio) tarda un
+  // render en aplicarse, una referencia no.
+  const enviandoRef = useRef(false);
+
   async function handleConfirmar() {
+    if (enviandoRef.current) return;
     if (items.length === 0) {
       Alert.alert('Carrito vacío', 'Agrega al menos un artículo');
       return;
     }
 
+    enviandoRef.current = true;
     setLoadingEnvio(true);
+
+    // El mismo idEnvio en todos los intentos de este carrito: si un envío
+    // anterior llegó pero se perdió la respuesta, el servidor lo reconoce
+    // y no lo registra dos veces.
+    const idEnvio = idEnvioActual();
+    const esRondaAhora = esRonda && !!mesaSeleccionada?.pedidoID;
+    const mesa = mesaSeleccionada;
+
+    const terminar = (titulo: string, mensaje: string) => {
+      Alert.alert(titulo, mensaje, [{
+        text: 'Listo', onPress: () => {
+          // Se limpia al salir (no antes): limpiar quita la mesa
+          // seleccionada y la pantalla de fondo cambiaría a "Para llevar".
+          limpiarCarrito();
+          if (esRondaAhora) router.back();
+          else { cargarMesas(); router.replace('/(mesero)'); }
+        },
+      }], { cancelable: false });
+    };
+
     try {
-      if (esRonda && mesaSeleccionada?.pedidoID) {
-        await pedidosApi.agregarRonda(mesaSeleccionada.pedidoID, items);
-        Alert.alert(
+      if (esRondaAhora) {
+        const r = await pedidosApi.agregarRonda(mesa!.pedidoID!, items, idEnvio);
+        terminar(
           '✅ Ronda enviada',
-          'Los nuevos ítems fueron enviados a caja',
-          [{
-            text: 'OK', onPress: () => {
-              limpiarCarrito();
-              router.back();
-            }
-          }]
+          r.repetido
+            ? 'Estos productos ya estaban en caja. No se enviaron dos veces.'
+            : 'Los productos fueron enviados a caja.'
         );
       } else {
-        await pedidosApi.abrir({
-          mesaID: mesaSeleccionada?.mesaID,
-          tipoPedido: mesaSeleccionada ? 'Mesa' : 'Para Llevar',
+        const p = await pedidosApi.abrir({
+          mesaID: mesa?.mesaID,
+          tipoPedido: mesa ? 'Mesa' : 'Para Llevar',
           numeroPersonas,
           notasGenerales: notasGenerales || undefined,
           items,
+          idEnvio,
         });
-
-        if (mesaSeleccionada) {
-          cambiarEstadoLocal(mesaSeleccionada.mesaID, 'Ocupada');
-        }
-
-        Alert.alert(
+        if (mesa) cambiarEstadoLocal(mesa.mesaID, 'Ocupada');
+        terminar(
           '✅ Pedido enviado',
-          `Pedido enviado a caja correctamente`,
-          [{
-            text: 'OK', onPress: () => {
-              limpiarCarrito();
-              cargarMesas();
-              router.replace('/(mesero)');
-            }
-          }]
+          p.repetido
+            ? 'Este pedido ya estaba en caja. No se envió dos veces.'
+            : 'El pedido fue enviado a caja.'
         );
       }
     } catch (err) {
-      Alert.alert('Error', getErrorMessage(err));
+      const aviso = explicarError(err);
+      if (aviso.tipo === 'yaRegistrado') {
+        // El servidor ya tenía estos productos: para el mesero es un éxito
+        terminar('✅ ' + aviso.titulo, aviso.mensaje);
+      } else if (aviso.tipo === 'mesaOcupada' || aviso.tipo === 'cuentaCerrada') {
+        Alert.alert(aviso.titulo, aviso.mensaje, [{
+          text: 'Entendido', onPress: () => { cargarMesas(); },
+        }]);
+      } else if (aviso.tipo === 'sinConexion') {
+        Alert.alert(aviso.titulo, aviso.mensaje, [
+          { text: 'Más tarde', style: 'cancel' },
+          // Reintentar usa el MISMO idEnvio: si ya había llegado, no se duplica
+          { text: 'Reintentar', onPress: () => { setTimeout(handleConfirmar, 0); } },
+        ]);
+      } else {
+        Alert.alert(aviso.titulo, aviso.mensaje);
+      }
     } finally {
+      enviandoRef.current = false;
       setLoadingEnvio(false);
     }
   }
