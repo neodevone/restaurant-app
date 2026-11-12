@@ -3,6 +3,7 @@
 import React from 'react';
 import { View, Text, FlatList, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Application from 'expo-application';
 import { Mesa, Zona } from '../../types';
 import { MesaCard } from './MesaCard';
 import { useResponsive } from '../../hooks/useResponsive';
@@ -76,6 +77,13 @@ export function MapaMesas({
         paddingTop: 16,
         paddingBottom: espacioInferior,
       }}
+      ListFooterComponent={
+        <View style={{ alignItems: 'center', marginTop: 24 }}>
+          <Text style={{ fontSize: fontSize.xs, color: '#9CA3AF' }}>
+            by Alyneo · v{Application.nativeApplicationVersion} ({Application.nativeBuildVersion})
+          </Text>
+        </View>
+      }
       renderItem={({ item: { zona, mesas: mesasZona } }) => (
         <View className="mb-6">
 

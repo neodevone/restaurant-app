@@ -382,6 +382,16 @@ export default function CobrarScreen() {
           className={showSideBySide ? 'flex-1' : 'flex-1'}
           contentContainerStyle={{ padding: 16 }}
         >
+          {!!pedido?.notasGenerales && (
+            <View className="flex-row items-start gap-2 bg-warning/10
+                             rounded-xl px-3 py-2 mb-4">
+              <Ionicons name="alert-circle" size={16} color="#B45309" />
+              <Text className="text-warning font-semibold flex-1" style={{ fontSize: fontSize.xs }}>
+                {pedido.notasGenerales}
+              </Text>
+            </View>
+          )}
+
           <Card variant="default" className="mb-4">
             <Text
               className="text-dark font-bold mb-3"

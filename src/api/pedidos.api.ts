@@ -72,4 +72,14 @@ export const pedidosApi = {
   cancelar: async (pedidoID: string): Promise<void> => {
     await apiClient.post(`/pedidos/${pedidoID}/cancelar`);
   },
+
+  // Quita un artículo del pedido. El backend recalcula el total de
+  // inmediato — no hay que sumar nada a mano en la app.
+  cancelarItem: async (
+    pedidoID: string,
+    detalleID: string,
+    motivo: string
+  ): Promise<void> => {
+    await apiClient.post(`/pedidos/${pedidoID}/items/${detalleID}/cancelar`, { motivo });
+  },
 };

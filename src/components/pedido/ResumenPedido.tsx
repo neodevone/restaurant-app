@@ -199,7 +199,7 @@ export function ResumenPedido({
                       height: touch.min,
                       marginTop: spacing.sm,
                       color: '#1C2833',
-                      fontSize: fontSize.xs,
+                      fontSize: fontSize.sm,
                     }}
                     placeholder="Ej: sin cebolla, término medio..."
                     placeholderTextColor="#9CA3AF"
@@ -227,7 +227,7 @@ export function ResumenPedido({
                     />
                     <Text style={{
                       color: item.notasEspeciales ? '#B7950B' : '#9CA3AF',
-                      fontSize: fontSize.xs,
+                      fontSize: fontSize.sm,
                     }} numberOfLines={1} allowFontScaling={false}>
                       {item.notasEspeciales || 'Agregar nota...'}
                     </Text>
@@ -238,8 +238,10 @@ export function ResumenPedido({
           })
         )}
 
-        {/* Nota general del pedido */}
-        {hayItems && (
+        {/* Nota general del pedido — solo al abrirlo: no hay forma de
+            actualizarla después, así que en una ronda nueva ofrecerla
+            sería un campo que se ve pero cuyo texto se pierde. */}
+        {hayItems && !esRonda && (
           <View style={{ marginTop: spacing.sm, marginBottom: spacing.md }}>
             <Text style={{
               color: '#6B7280', fontWeight: '600',
@@ -256,7 +258,7 @@ export function ResumenPedido({
                 paddingVertical: spacing.sm,
                 minHeight: touch.comodo,
                 color: '#1C2833',
-                fontSize: fontSize.xs,
+                fontSize: fontSize.sm,
                 textAlignVertical: 'top',
               }}
               placeholder="Ej: cliente alérgico a mariscos..."

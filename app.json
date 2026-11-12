@@ -2,7 +2,7 @@
   "expo": {
     "name": "RestaurantePOS",
     "slug": "restaurante-app",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/food-restaurant.png",
     "userInterfaceStyle": "automatic",
@@ -20,9 +20,12 @@
         "foregroundImage": "./assets/food-restaurant.png",
         "backgroundColor": "#E6F4FE"
       },
-      "package": "com.neodevone.restauranteapp",
-      "versionCode": 1,
-      "predictiveBackGestureEnabled": false
+      "package": "com.neodev1.restauranteapp",
+      "versionCode": 2,
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ]
     },
     "web": {
       "favicon": "./assets/food-restaurant.png"

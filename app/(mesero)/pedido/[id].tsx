@@ -18,6 +18,7 @@ import { usePedidoStore } from '../../../src/store/pedido.store';
 import { Badge } from '../../../src/components/ui/Badge';
 import { Button } from '../../../src/components/ui/Button';
 import { LoadingScreen, LoadingOverlay } from '../../../src/components/ui/LoadingScreen';
+import { ModalMotivoAnulacion } from '../../../src/components/pedido/ModalMotivoAnulacion';
 import { Pedido, DetallePedido, Comanda } from '../../../src/types';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -68,6 +69,8 @@ export default function VerPedidoScreen() {
   const [loading,       setLoading]       = useState(true);
   const [refreshing,    setRefreshing]    = useState(false);
   const [loadingAccion, setLoadingAccion] = useState(false);
+  const [itemAAnular,   setItemAAnular]   = useState<DetallePedido | null>(null);
+  const [anulandoItem,  setAnulandoItem]  = useState(false);
 
   // ── Cargar datos ──────────────────────────────────
 
@@ -225,6 +228,27 @@ export default function VerPedidoScreen() {
     );
   }
 
+  // ── Quitar un artículo ─────────────────────────────
+  //
+  // No borra la fila: el backend la marca Cancelada, guarda quién y
+  // por qué, y recalcula el total del pedido. Es el mismo mecanismo
+  // que ya usa la caja desde el escritorio — el mesero solo necesita
+  // un atajo para su propio error al tomar el pedido.
+
+  async function handleConfirmarAnulacion(motivo: string) {
+    if (!itemAAnular || !pedido) return;
+    setAnulandoItem(true);
+    try {
+      await pedidosApi.cancelarItem(pedido.pedidoID, itemAAnular.detalleID, motivo);
+      setItemAAnular(null);
+      await cargarDatos();
+    } catch (err) {
+      Alert.alert('No se pudo quitar el artículo', getErrorMessage(err));
+    } finally {
+      setAnulandoItem(false);
+    }
+  }
+
   // ── Loading ───────────────────────────────────────
 
   if (loading) return <LoadingScreen mensaje="Cargando pedido..." />;
@@ -239,6 +263,7 @@ export default function VerPedidoScreen() {
 
   const puedeAgregarRonda = pedido.estadoPedido === 'Abierto' && esDueno;
   const puedeCancelar     = pedido.estadoPedido === 'Abierto' && esDueno;
+  const puedeQuitarItems  = pedido.estadoPedido === 'Abierto' && esDueno;
   const soloLectura       = pedido.estadoPedido === 'Abierto' && !esDueno;
 
   const showSideBySide = isTablet && isLandscape;
@@ -292,6 +317,15 @@ export default function VerPedidoScreen() {
     <View style={{ flex: 1, backgroundColor: '#F7F8FA' }}>
       <LoadingOverlay visible={loadingAccion} />
 
+      <ModalMotivoAnulacion
+        visible={!!itemAAnular}
+        articulo={itemAAnular?.articulo ?? ''}
+        monto={itemAAnular?.subtotal ?? 0}
+        loading={anulandoItem}
+        onCerrar={() => setItemAAnular(null)}
+        onConfirmar={handleConfirmarAnulacion}
+      />
+
       {/* ══ Encabezado ══════════════════════════ */}
       <View
         style={{
@@ -334,6 +368,23 @@ export default function VerPedidoScreen() {
             <Ionicons name="refresh" size={iconSize.md} color={GRIS} />
           </TouchableOpacity>
         </View>
+
+        {/* Nota general que el mesero escribió al tomar el pedido —
+            alergias, aclaraciones. Se ve primero: es la que puede
+            importar más que cualquier otro aviso de esta pantalla. */}
+        {pedido.notasGenerales && (
+          <View style={{
+            flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs,
+            backgroundColor: '#FEF3C7', borderRadius: s(10),
+            paddingHorizontal: spacing.sm, paddingVertical: spacing.xs,
+            marginTop: spacing.sm,
+          }}>
+            <Ionicons name="alert-circle" size={iconSize.sm} color={AMBAR} />
+            <Text style={{ fontSize: fontSize.xs, color: AMBAR, flex: 1, fontWeight: '600' }} allowFontScaling={false}>
+              {pedido.notasGenerales}
+            </Text>
+          </View>
+        )}
 
         {soloLectura && (
           <View style={{
@@ -414,6 +465,25 @@ export default function VerPedidoScreen() {
                 {totalArticulos} en la mesa
               </Text>
             </View>
+
+            {/* Sin artículos vigentes: se quitaron todos. Nada más que
+                mostrar aquí — la acción que queda es cancelar el pedido
+                y liberar la mesa, abajo en "acciones". */}
+            {totalArticulos === 0 && (
+              <View style={{
+                alignItems: 'center',
+                paddingHorizontal: spacing.lg,
+                paddingVertical: spacing.lg,
+                borderTopWidth: 1, borderTopColor: LINEA,
+              }}>
+                <Ionicons name="file-tray-outline" size={iconSize.lg} color={GRIS_SUAVE} />
+                <Text style={{
+                  color: GRIS, fontSize: fontSize.sm, marginTop: spacing.xs, textAlign: 'center',
+                }} allowFontScaling={false}>
+                  Este pedido se quedó sin artículos.
+                </Text>
+              </View>
+            )}
 
             {gruposRonda.map(({ comanda, itemsRonda }, gi) => {
               const entregada = comanda.estado === 'Despachada';
@@ -540,6 +610,16 @@ export default function VerPedidoScreen() {
                         >
                           ${item.subtotal.toLocaleString()}
                         </Text>
+
+                        {puedeQuitarItems && !cancelado && (
+                          <TouchableOpacity
+                            onPress={() => setItemAAnular(item)}
+                            hitSlop={10}
+                            style={{ paddingLeft: spacing.xs }}
+                          >
+                            <Ionicons name="close-circle" size={iconSize.md} color={ROJO} />
+                          </TouchableOpacity>
+                        )}
                       </View>
                     );
                   })}
@@ -609,7 +689,18 @@ export default function VerPedidoScreen() {
               />
             )}
 
-            {puedeCancelar && (
+            {/* Sin artículos no hay nada más que hacer acá: se
+                promueve a botón para que sea obvio que es la única
+                salida, igual que en el escritorio. */}
+            {puedeCancelar && totalArticulos === 0 ? (
+              <Button
+                label="Cancelar pedido y liberar mesa"
+                variant="danger"
+                size="lg"
+                fullWidth
+                onPress={handleCancelar}
+              />
+            ) : puedeCancelar && (
               <TouchableOpacity
                 onPress={handleCancelar}
                 style={{ alignItems: 'center', paddingVertical: spacing.sm }}

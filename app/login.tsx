@@ -4,6 +4,7 @@ import {
   KeyboardAvoidingView, Platform,
   ScrollView, StatusBar,
 } from 'react-native';
+import * as Application from 'expo-application';
 import { useAuthStore, RolNoPermitidoError } from '../src/store/auth.store';
 import { authApi } from '../src/api/auth.api';
 import { getErrorMessage } from '../src/api/client';
@@ -90,8 +91,19 @@ export default function LoginScreen() {
           paddingHorizontal: layout.padH,
           borderBottomRightRadius: sz.radiusLg * 6,
         }}>
-          <View>
-            <Text style={{ fontSize: sz.iconLg, marginBottom: sp.sm }}>🍽️</Text>
+          <View style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: sp.sm,
+            marginBottom: sp.sm,
+          }}>
+            <Text style={{ fontSize: sz.iconLg }}>🍽️</Text>
+            <Text style={{
+              fontSize: f.caption,
+              color: 'rgba(255,255,255,0.7)',
+            }} allowFontScaling={false}>
+              v{Application.nativeApplicationVersion} ({Application.nativeBuildVersion})
+            </Text>
           </View>
 
           <Text style={{

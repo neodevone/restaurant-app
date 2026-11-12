@@ -25,6 +25,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import '../global.css';
 import { useAuth } from '../src/hooks/useAuth';
 import { debugResponsive } from '../src/theme/responsive';
+import AppUpdater from '../src/components/AppUpdater';
 
 // ------------------------------------------------------------
 // Bloqueo global del escalado de fuentes del sistema.
@@ -72,6 +73,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <StatusBar hidden />
+      <AppUpdater />
 
       <View style={{ flex: 1, backgroundColor: '#C0392B' }}>
         <Stack screenOptions={{ headerShown: false, animation: 'none' }}>
