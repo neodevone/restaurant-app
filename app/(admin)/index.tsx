@@ -7,7 +7,7 @@ import {
   AppState, AppStateStatus,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { telemetriaApi } from '../../src/api/telemetria.api';
 import { useResponsive } from '../../src/hooks/useResponsive';
@@ -476,8 +476,12 @@ export default function DashboardScreen() {
           {semanal.map((dia: any) => {
             const maxVentas = Math.max(...semanal.map((d: any) => d.totalVentas), 1);
             const pct = (dia.totalVentas / maxVentas) * 100;
+            // La API manda el día local como DATE ("2026-11-25T00:00:00Z").
+            // new Date() lo leería como medianoche UTC = 7 p. m. del día
+            // anterior en Colombia; se toma solo 'YYYY-MM-DD' como día local.
+            const fechaDia = parseISO(String(dia.fecha).slice(0, 10));
             const esHoy = format(new Date(), 'yyyy-MM-dd') ===
-                          format(new Date(dia.fecha), 'yyyy-MM-dd');
+                          format(fechaDia, 'yyyy-MM-dd');
 
             return (
               <View key={dia.fecha} className="mb-3">
@@ -493,7 +497,7 @@ export default function DashboardScreen() {
                       {esHoy
                         ? 'Hoy'
                         : format(
-                            new Date(dia.fecha),
+                            fechaDia,
                             'EEEE d',
                             { locale: es }
                           )

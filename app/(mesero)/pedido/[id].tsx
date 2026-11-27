@@ -1,6 +1,6 @@
 // app/(mesero)/pedido/[id].tsx
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View, Text, ScrollView,
   TouchableOpacity, Alert, RefreshControl,
@@ -15,6 +15,7 @@ import { useResponsive } from '../../../src/hooks/useResponsive';
 import { useAuthStore } from '../../../src/store/auth.store';
 import { useMesasStore } from '../../../src/store/mesas.store';
 import { usePedidoStore } from '../../../src/store/pedido.store';
+import { useSocketStore, EVENTOS } from '../../../src/store/socket.store';
 import { Badge } from '../../../src/components/ui/Badge';
 import { Button } from '../../../src/components/ui/Button';
 import { LoadingScreen, LoadingOverlay } from '../../../src/components/ui/LoadingScreen';
@@ -105,6 +106,20 @@ export default function VerPedidoScreen() {
     }, [cargarDatos])
   );
 
+  // Recargar al instante si el pedido cambia desde otro lado: por
+  // ejemplo, la caja marcó la entrega porque al mesero se le olvidó.
+  // Sin esto la pantalla seguía diciendo "Sin entregar" hasta refrescar.
+  const socket = useSocketStore((st) => st.socket);
+  useEffect(() => {
+    if (!socket || !id) return;
+    const alActualizar = (data: { pedidoID?: string }) => {
+      if (data?.pedidoID && data.pedidoID.toLowerCase() === String(id).toLowerCase())
+        cargarDatos();
+    };
+    socket.on(EVENTOS.MESA_ACTUALIZADA, alActualizar);
+    return () => { socket.off(EVENTOS.MESA_ACTUALIZADA, alActualizar); };
+  }, [socket, id, cargarDatos]);
+
   function handleRefresh() {
     setRefreshing(true);
     cargarDatos();
@@ -160,7 +175,15 @@ export default function VerPedidoScreen() {
               await cargarDatos();
               cargarMesas();
             } catch (err) {
-              mostrarAviso(err);
+              // La caja pudo haberlo marcado mientras tanto: no es un error.
+              if (/ya está entregado/i.test(getErrorMessage(err))) {
+                Alert.alert('Ya estaba entregado',
+                  'La caja ya marcó este pedido como entregado. Ya se puede cobrar.');
+                await cargarDatos();
+                cargarMesas();
+              } else {
+                mostrarAviso(err);
+              }
             } finally {
               setLoadingAccion(false);
             }

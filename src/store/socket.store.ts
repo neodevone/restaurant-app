@@ -28,8 +28,9 @@ export const EVENTOS = {
 // Payload del evento MESA_ACTUALIZADA
 // Llega cuando el cajero inicia un cobro (mesa → Sucia)
 // o cuando se cancela un pedido (mesa → Sucia)
+// o cuando se confirma la entrega (llega sin mesaID, con pedidoID)
 interface MesaActualizadaPayload {
-  mesaID: string;
+  mesaID?: string;
   mesaAlias?: string;
   nuevoEstadoMesa: 'Sucia' | 'Ocupada' | 'Libre';
   pedidoID?: string;
@@ -99,7 +100,12 @@ export const useSocketStore = create<SocketStore>((set, get) => ({
     newSocket.on(EVENTOS.MESA_ACTUALIZADA, (data: MesaActualizadaPayload) => {
       const mesasStore = useMesasStore.getState();
 
-      if (data.nuevoEstadoMesa === 'Ocupada') {
+      // Entrega confirmada (por el mesero o desde la caja): el aviso trae
+      // el pedido pero no la mesa ni su estado. Se recarga el mapa para
+      // que el color de la mesa cambie de "sin entregar" a "entregado".
+      if (!data.mesaID) {
+        mesasStore.cargarMesas();
+      } else if (data.nuevoEstadoMesa === 'Ocupada') {
         // Para Ocupada no alcanza con cambiar el estado:
         // necesitamos numeroPedido, mesero, totalCuenta, etc.
         // Hacemos fetch de todas las mesas y actualizamos solo la afectada.

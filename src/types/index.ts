@@ -268,7 +268,9 @@ export interface TopArticulo {
 export interface EstadoMesasResumen {
   libres: number;
   ocupadas: number;
+  reservadas: number;
   sucias: number;
+  cuentaPedida: number;
   total: number;
 }
 

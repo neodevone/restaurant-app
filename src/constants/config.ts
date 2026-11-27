@@ -1,14 +1,16 @@
 // src/constants/config.ts
 
-const DEV_API_URL    = 'https://restaurant.alyneos.com'; // ← cambia por tu IP local
-const DEV_SOCKET_URL = 'https://restaurant.alyneos.com';
+// Servidor de producción (Cloudflare Tunnel → API del restaurante).
+// La API y el WebSocket van por el mismo dominio.
+const PROD_URL = 'https://api.krocobroaster.com';
 
-//const DEV_API_URL    = 'http://192.168.1.12:3001'; // ← cambia por tu IP local
-//const DEV_SOCKET_URL = 'http://192.168.1.12:3001';
+// En desarrollo apunta a producción salvo que se cambie por la IP local:
+const DEV_API_URL    = PROD_URL; // ← o 'http://192.168.1.12:3001'
+const DEV_SOCKET_URL = PROD_URL; // ← o 'http://192.168.1.12:3001'
 
 export const CONFIG = {
-  API_URL:    __DEV__ ? DEV_API_URL    : 'https://restaurant.alyneos.com', //'http://192.168.1.12:3001'
-  SOCKET_URL: __DEV__ ? DEV_SOCKET_URL : 'https://restaurant.alyneos.com',//'http://192.168.1.12:3001',
+  API_URL:    __DEV__ ? DEV_API_URL    : PROD_URL,
+  SOCKET_URL: __DEV__ ? DEV_SOCKET_URL : PROD_URL,
   TIMEOUT:    15000,
 
   // Servidor de actualizaciones OTA (APK). Ver D:\projects\Alyneo\update-server
